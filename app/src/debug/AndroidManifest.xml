@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Debug builds only: direct entry to the video analysis screen for emulator testing. -->
+    <application>
+        <activity
+            android:name=".video.DebugVideoEntryActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Thunderclap" />
+    </application>
+</manifest>

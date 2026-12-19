@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Video analysis (docs/design s7-s9) -->
+    <string name="video_title_default">Video analysis</string>
+    <string name="video_subtitle">From Photos · %1$s · %2$s</string>
+    <string name="video_subtitle_short">From Photos · %1$s</string>
+    <string name="video_more">More options</string>
+    <string name="video_pick_another">Pick another video</string>
+    <string name="video_empty_title">Pick a video of your string</string>
+    <string name="video_empty_body">Thunderclap finds the start beep and every shot in the clip\'s audio, then burns the timer and splits into a copy of the video. Everything stays on this phone.</string>
+    <string name="video_pick">Pick video</string>
+    <string name="video_decoding">Reading audio… %1$d%%</string>
+
+    <!-- Player -->
+    <string name="video_play">Play</string>
+    <string name="video_pause">Pause</string>
+    <string name="video_position">%1$s / %2$s</string>
+
+    <!-- Beep status card -->
+    <string name="video_beep_found">Start beep found at %1$s</string>
+    <string name="video_beep_set">Start beep set at %1$s</string>
+    <string name="video_beep_detail">%1$s · %2$s · total %3$s</string>
+    <string name="video_hz">%1$s Hz</string>
+    <string name="video_beep_manual">Set by hand</string>
+    <string name="video_beep_detail_no_shots">%1$s · no shots yet</string>
+    <plurals name="video_shots">
+        <item quantity="one">%d shot</item>
+        <item quantity="other">%d shots</item>
+    </plurals>
+    <string name="video_change">Change</string>
+    <string name="video_no_audio_title">This video has no audio track</string>
+    <string name="video_no_audio_body">Play to the beep, pause, set it at the playhead and add shots with +.</string>
+    <string name="video_no_beep_title">No start beep found</string>
+    <string name="video_no_beep_body">Play to the beep, pause and set it at the playhead.</string>
+    <string name="video_set_beep_here">Set beep at playhead</string>
+    <string name="video_change_beep_title">Start beep</string>
+    <string name="video_candidate">%1$s · %2$s Hz</string>
+
+    <!-- Waveform -->
+    <string name="video_audio_window">Audio · %1$s – %2$s</string>
+    <string name="video_zoom_in">Zoom in</string>
+    <string name="video_zoom_out">Zoom out</string>
+    <string name="video_marker_beep">BEEP</string>
+    <string name="video_waveform_desc">Audio waveform with the beep and shot markers</string>
+
+    <!-- Splits -->
+    <string name="video_splits">Splits</string>
+    <string name="video_splits_hint">Drag a marker to adjust · tap to remove</string>
+    <string name="video_add_shot">Add shot at playhead</string>
+    <string name="video_shot_removed">Removed shot %1$d</string>
+    <string name="video_marker_removed">Marker removed</string>
+    <string name="video_undo">Undo</string>
+    <string name="video_detection">Detection</string>
+    <string name="video_preset_outdoor">Outdoor</string>
+    <string name="video_preset_indoor">Indoor</string>
+    <string name="video_par_chip">Par %1$s</string>
+    <string name="video_par_none">No par</string>
+    <string name="video_par_title">Par time</string>
+    <string name="video_par_label">Seconds (empty = no par)</string>
+    <string name="video_par_clear">No par</string>
+
+    <!-- Bottom actions -->
+    <string name="video_style">Style</string>
+    <string name="video_export">Export video</string>
+
+    <!-- Overlay screen (s8) -->
+    <string name="video_overlay_title">Overlay</string>
+    <string name="video_layout">Layout</string>
+    <string name="video_layout_timer">Timer</string>
+    <string name="video_layout_splits">Timer + splits</string>
+    <string name="video_layout_full">Full HUD</string>
+    <string name="video_position_title">Timer position</string>
+    <string name="video_position_hint">Splits go on the opposite side</string>
+    <string name="video_corner_tl">Top left</string>
+    <string name="video_corner_tr">Top right</string>
+    <string name="video_corner_bl">Bottom left</string>
+    <string name="video_corner_br">Bottom right</string>
+    <string name="video_size">Size</string>
+    <string name="video_size_value">%1$d%%</string>
+    <string name="video_par_result">Par result</string>
+    <string name="video_par_result_uses">Uses the par %1$s</string>
+    <string name="video_par_result_none">Set a par on the analysis screen first</string>
+    <string name="video_keep_audio">Keep original audio</string>
+    <string name="video_keep_audio_none">This video has no audio</string>
+    <string name="video_rendering">Rendering… %1$d%%</string>
+    <string name="video_saving">Saving…</string>
+    <string name="video_left">%1$s left</string>
+    <string name="video_export_info">%1$s · saves to Movies/Thunderclap · original stays untouched</string>
+    <string name="video_export_info_short">Saves to Movies/Thunderclap · original stays untouched</string>
+    <string name="video_saved">Saved to Movies/Thunderclap</string>
+    <string name="video_open">Open</string>
+    <string name="video_export_failed">Export failed</string>
+    <string name="video_try_again">Try again</string>
+    <string name="video_cancel_export">Cancel export</string>
+    <string name="video_leave_title">Stop the export?</string>
+    <string name="video_leave_body">The video is still rendering. Leaving stops it and nothing is saved.</string>
+    <string name="video_leave_stop">Stop and leave</string>
+    <string name="video_keep_rendering">Keep rendering</string>
+
+    <!-- Burned-in HUD (drawn on the video, uppercase by design) -->
+    <string name="video_hud_brand">THUNDERCLAP</string>
+    <string name="video_hud_shot">SHOT %1$d / %2$d</string>
+    <string name="video_hud_under_par">%1$s UNDER PAR</string>
+    <string name="video_hud_over_par">%1$s OVER PAR</string>
+</resources>
