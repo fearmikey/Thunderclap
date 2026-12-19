@@ -1,0 +1,171 @@
+@file:OptIn(UnstableApi::class)
+
+package com.fearmikey.thunderclap.ui.video
+
+import androidx.annotation.OptIn
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableLongState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.compose.PlayerSurface
+import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
+import com.fearmikey.thunderclap.R
+import com.fearmikey.thunderclap.core.MediaTime
+import com.fearmikey.thunderclap.core.OverlayStyle
+import com.fearmikey.thunderclap.core.ShotString
+import com.fearmikey.thunderclap.ui.theme.Digits
+import com.fearmikey.thunderclap.video.HudLabels
+import com.fearmikey.thunderclap.video.HudRenderer
+import kotlinx.coroutines.delay
+
+/** Player position (ms) and playing flag, polled at ~30 fps while playing. */
+class PlayerClock(val position: MutableLongState, playing: Boolean) {
+    var playing by mutableStateOf(playing)
+}
+
+@Composable
+fun rememberPlayerClock(player: Player): PlayerClock {
+    val clock = remember(player) { PlayerClock(mutableLongStateOf(player.currentPosition), player.isPlaying) }
+    DisposableEffect(player) {
+        val l = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                clock.playing = isPlaying
+                clock.position.longValue = player.currentPosition
+            }
+
+            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+                clock.position.longValue = new.positionMs
+            }
+
+            override fun onPlaybackStateChanged(state: Int) {
+                clock.position.longValue = player.currentPosition
+            }
+        }
+        player.addListener(l)
+        onDispose { player.removeListener(l) }
+    }
+    LaunchedEffect(player, clock.playing) {
+        while (clock.playing) {
+            clock.position.longValue = player.currentPosition
+            delay(33)
+        }
+    }
+    return clock
+}
+
+/** What a screen wants the shared video pane to show (see [VideoAnalysisRoute]'s movable pane). */
+data class PaneArgs(
+    val string: ShotString,
+    val beepMs: Long?,
+    val style: OverlayStyle,
+    val showControls: Boolean,
+    /** Tap on the video (the overlay screen has no controls bar: tap toggles playback). */
+    val onTap: (() -> Unit)? = null,
+)
+
+/**
+ * Mockup `.vid`: a 16:9 black frame with the video fitted inside and the HUD drawn over the
+ * video rect by the same [HudRenderer] the export uses.
+ */
+@Composable
+fun VideoPane(
+    player: Player,
+    clock: PlayerClock,
+    videoAspect: Float,
+    durationMs: Long,
+    string: ShotString,
+    beepMs: Long?,
+    style: OverlayStyle,
+    modifier: Modifier = Modifier,
+    showControls: Boolean = true,
+) {
+    val context = LocalContext.current
+    val renderer = remember(context) { HudRenderer(HudLabels.from(context)) }
+    // Moving the pane to the other screen re-attaches its TextureView; a paused player may then
+    // show a stale frame, so seek in place once the view is back (seen on the emulator).
+    LaunchedEffect(showControls) {
+        repeat(2) {
+            delay(600)
+            if (!player.isPlaying) player.seekTo(player.currentPosition)
+        }
+    }
+    Box(modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black), contentAlignment = Alignment.Center) {
+        Box(Modifier.aspectRatio(videoAspect.coerceIn(0.2f, 5f))) {
+            PlayerSurface(player, Modifier.fillMaxSize(), surfaceType = SURFACE_TYPE_TEXTURE_VIEW)
+            val pos = clock.position.longValue
+            Canvas(Modifier.fillMaxSize()) {
+                drawIntoCanvas { c ->
+                    renderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), string, pos - (beepMs ?: 0), style, beepMs != null)
+                }
+            }
+        }
+        if (showControls) {
+            Row(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(40.dp)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))))
+                    .padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val playLabel = stringResource(if (clock.playing) R.string.video_pause else R.string.video_play)
+                Box(
+                    Modifier.size(36.dp).clickable {
+                        if (player.isPlaying) player.pause()
+                        else {
+                            if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
+                            player.play()
+                        }
+                    },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(if (clock.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, playLabel, tint = Color.White)
+                }
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    stringResource(R.string.video_position, MediaTime.precise(clock.position.longValue), MediaTime.whole(durationMs)),
+                    style = Digits.style(13, FontWeight.SemiBold),
+                    color = Color.White,
+                    fontSize = 13.sp,
+                )
+            }
+        }
+    }
+}
