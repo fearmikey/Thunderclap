@@ -1,0 +1,233 @@
+package com.fearmikey.thunderclap.timer
+
+import android.app.Application
+import android.content.Context
+import android.net.Uri
+import androidx.core.content.edit
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.fearmikey.thunderclap.audio.BeepPlayer
+import com.fearmikey.thunderclap.audio.LevelMonitor
+import com.fearmikey.thunderclap.audio.MicSources
+import com.fearmikey.thunderclap.core.DetectionConfig
+import com.fearmikey.thunderclap.core.DetectionPreset
+import com.fearmikey.thunderclap.core.Drill
+import com.fearmikey.thunderclap.core.DrillPresets
+import com.fearmikey.thunderclap.core.FireMode
+import com.fearmikey.thunderclap.data.AppSettings
+import com.fearmikey.thunderclap.data.BeepSettings
+import com.fearmikey.thunderclap.data.DrillStore
+import com.fearmikey.thunderclap.data.Session
+import com.fearmikey.thunderclap.data.SessionCsv
+import com.fearmikey.thunderclap.data.SessionStore
+import com.fearmikey.thunderclap.data.SettingsStore
+import com.fearmikey.thunderclap.data.StringRecord
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.ZoneId
+
+/**
+ * App-wide state holder (activity scoped): settings, drills, sessions, the live engine and the
+ * level monitor. Screens read its StateFlows and call its actions.
+ */
+class TimerViewModel(app: Application) : AndroidViewModel(app) {
+    val settingsStore = SettingsStore(app)
+    val drillStore = DrillStore(app)
+    val sessionStore = SessionStore(app)
+    private val statePrefs = app.getSharedPreferences("timer_state", Context.MODE_PRIVATE)
+
+    val settings: StateFlow<AppSettings> = settingsStore.state
+    val drills: StateFlow<List<Drill>> = drillStore.drills
+    val sessions: StateFlow<List<Session>> = sessionStore.sessions
+
+    private val engine = TimerEngine { MicSources.create(app, settings.value.debugFileMic) }
+    val snapshot: StateFlow<EngineSnapshot> = engine.snapshot
+
+    val levelMonitor = LevelMonitor { MicSources.create(app, settings.value.debugFileMic) }
+
+    private val _currentSessionId = MutableStateFlow(statePrefs.getString("current_session", null))
+
+    /** The session the timer screen shows (null before the first string). */
+    val currentSession: StateFlow<Session?> =
+        combine(sessions, _currentSessionId) { list, id -> list.firstOrNull { it.id == id } }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, sessionStore.get(_currentSessionId.value ?: ""))
+
+    /** The selected drill, with the timer's LIVE/DRY switch applied. */
+    val drill: StateFlow<Drill> = combine(drills, settings) { list, s -> resolveDrill(list, s) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, resolveDrill(drills.value, settings.value))
+
+    private var runSession: Session? = null
+    private var forceNewSession = false
+    private var runListens = true
+
+    init {
+        viewModelScope.launch {
+            engine.finished.collect { f -> onFinished(f) }
+        }
+    }
+
+    private fun resolveDrill(list: List<Drill>, s: AppSettings): Drill {
+        val d = list.firstOrNull { it.id == s.lastDrillId } ?: list.firstOrNull() ?: DrillPresets.billDrill
+        return d.copy(fireMode = s.fireMode)
+    }
+
+    // ---- timer ----
+
+    /** True when Start needs the RECORD_AUDIO permission first. */
+    fun needsMicPermission(): Boolean {
+        val ctx = getApplication<Application>()
+        val fileMic = settings.value.debugFileMic && MicSources.isDebuggable(ctx)
+        return drill.value.listens && !fileMic && !MicSources.hasPermission(ctx)
+    }
+
+    fun start() {
+        if (engine.isRunning) return
+        levelMonitor.stop()
+        val d = drill.value
+        val s = settings.value
+        val cur = currentSession.value
+        val continuing = !forceNewSession && cur != null && cur.drillId == d.id && cur.fireMode == d.fireMode
+        forceNewSession = false
+        val session = if (continuing) cur else Session(
+            id = "s" + System.currentTimeMillis(),
+            drillId = d.id, drillName = d.name,
+            startedAtEpochMs = System.currentTimeMillis(),
+            fireMode = d.fireMode, preset = s.preset(d.fireMode),
+        )
+        runSession = session
+        runListens = d.listens
+        if (!continuing) setCurrentSession(null)
+        engine.start(
+            RunParams(
+                drill = d, detection = s.detection(d.fireMode), beep = s.beep, btDelayMs = s.btDelayMs,
+                lastStringNumber = session.strings.size,
+            )
+        )
+    }
+
+    fun stop() = engine.stop()
+    fun nextRep() { if (engine.isRunning) engine.nextRep() else start() }
+
+    /** End (dry fire): stop; the reps stay on screen and the next Start begins a new session. */
+    fun endSession() {
+        engine.stop()
+        forceNewSession = true
+    }
+
+    /** Reset: clear the shown result; the next Start begins a new session. */
+    fun reset() {
+        if (engine.isRunning) engine.stop()
+        setCurrentSession(null)
+        runSession = null
+        engine.clear(0)
+    }
+
+    private fun setCurrentSession(id: String?) {
+        _currentSessionId.value = id
+        statePrefs.edit { putString("current_session", id) }
+    }
+
+    private fun onFinished(f: FinishedString) {
+        val base = runSession ?: return
+        // A listening string stopped before any shot (Stop/Pause/End) is not worth keeping.
+        if (f.shotsMs.isEmpty() && runListens) return
+        val latest = sessionStore.get(base.id) ?: base
+        val rec = StringRecord(
+            atEpochMs = System.currentTimeMillis(),
+            shotsMs = f.shotsMs,
+            parTimesMs = f.parTimesMs,
+            delayMs = f.delayMs,
+            beepSource = when (f.beepSource) {
+                BeepSource.MIC -> "mic"; BeepSource.TIMESTAMP -> "timestamp"; BeepSource.NONE -> ""
+            },
+        )
+        val next = latest.copy(strings = latest.strings + rec)
+        runSession = next
+        sessionStore.save(next)
+        setCurrentSession(next.id)
+    }
+
+    // ---- settings ----
+
+    fun setFireMode(m: FireMode) { if (!engine.isRunning) settingsStore.update { it.copy(fireMode = m) } }
+
+    fun selectDrill(id: String) {
+        val d = drillStore.get(id) ?: return
+        settingsStore.update { it.copy(lastDrillId = id, fireMode = d.fireMode) }
+    }
+
+    fun saveDrill(d: Drill) {
+        drillStore.save(d)
+        settingsStore.update { it.copy(lastDrillId = d.id, fireMode = d.fireMode) }
+    }
+
+    fun deleteDrill(id: String) {
+        drillStore.delete(id)
+        if (settings.value.lastDrillId == id) settingsStore.update { it.copy(lastDrillId = drills.value.first().id) }
+    }
+
+    fun updateBeep(f: (BeepSettings) -> BeepSettings) = settingsStore.update { it.copy(beep = f(it.beep)) }
+    fun setBtDelay(ms: Int) = settingsStore.update { it.copy(btDelayMs = ms.coerceIn(0, 1_000)) }
+
+    fun setPreset(p: DetectionPreset) = settingsStore.update {
+        it.withDetection(p, DetectionConfig.preset(p, it.detection()))
+    }
+
+    fun setDetection(c: DetectionConfig) = settingsStore.update { it.withDetection(DetectionPreset.CUSTOM, c) }
+
+    fun setDebugFileMic(on: Boolean) = settingsStore.update { it.copy(debugFileMic = on) }
+
+    private var testBeepBusy = false
+    fun testBeep() {
+        if (testBeepBusy || engine.isRunning) return
+        testBeepBusy = true
+        val beep = settings.value.beep
+        viewModelScope.launch(Dispatchers.Default) {
+            val p = BeepPlayer(beep)
+            if (p.open()) {
+                p.play()
+                delay(beep.durationMs + 300L)
+                p.close()
+            }
+            testBeepBusy = false
+        }
+    }
+
+    // ---- history ----
+
+    fun updateString(sessionId: String, index: Int, f: (StringRecord) -> StringRecord) {
+        val s = sessionStore.get(sessionId) ?: return
+        val rec = s.strings.getOrNull(index) ?: return
+        val next = s.copy(strings = s.strings.toMutableList().also { it[index] = f(rec) })
+        sessionStore.save(next)
+        if (runSession?.id == sessionId) runSession = next
+    }
+
+    fun deleteSession(id: String) {
+        sessionStore.delete(id)
+        if (_currentSessionId.value == id) reset()
+    }
+
+    /** Writes the sessions as CSV to a CreateDocument Uri. */
+    suspend fun exportCsv(uri: Uri, sessionIds: List<String>): Boolean = withContext(Dispatchers.IO) {
+        val list = sessionIds.mapNotNull { sessionStore.get(it) }
+        val text = SessionCsv.format(list, ZoneId.systemDefault())
+        runCatching {
+            getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) }
+                ?: error("no stream")
+        }.isSuccess
+    }
+
+    override fun onCleared() {
+        engine.stop()
+        levelMonitor.stop()
+    }
+}
