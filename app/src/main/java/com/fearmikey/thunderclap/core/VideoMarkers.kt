@@ -26,6 +26,20 @@ data class VideoMarkers(val beepMs: Long? = null, val shotsMs: List<Long> = empt
         return shotsMs.subList(0, index).count { it >= b } + 1
     }
 
+    /**
+     * Snaps the string to an official time (beep-relative): when a shot lies within [toleranceMs]
+     * of it, that shot becomes the last one and later markers are dropped. Null when no shot is
+     * close enough (the markers stay as they are and the official time is used on its own).
+     */
+    fun snappedToOfficial(officialMs: Long, toleranceMs: Long = 150): VideoMarkers? {
+        val b = beepMs ?: return null
+        val rel = shotsMs.filter { it >= b }.map { it - b }
+        val i = OfficialTime.nearestShot(rel, officialMs, toleranceMs)
+        if (i < 0) return null
+        val last = b + rel[i]
+        return copy(shotsMs = shotsMs.filter { it <= last })
+    }
+
     fun withBeep(atMs: Long): VideoMarkers = copy(beepMs = atMs.coerceAtLeast(0))
 
     fun withShotAdded(atMs: Long): VideoMarkers = copy(shotsMs = (shotsMs + atMs.coerceAtLeast(0)).sorted())

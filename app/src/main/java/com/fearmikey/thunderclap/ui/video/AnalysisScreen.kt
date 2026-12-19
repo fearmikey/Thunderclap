@@ -47,6 +47,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -170,7 +171,7 @@ internal fun AnalysisScreen(
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState())) {
             // s7 shows Timer + splits over the player (the timeline would sit under the controls).
             val previewStyle = if (st.style.layout == HudLayout.FULL) st.style.copy(layout = HudLayout.TIMER_SPLITS) else st.style
-            pane(PaneArgs(string, st.markers.beepMs, previewStyle, showControls = true))
+            pane(PaneArgs(string, st.markers.beepMs, previewStyle, showControls = true, score = st.score))
             Column(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 8.dp)) {
                 when {
                     st.phase == LoadPhase.DECODING -> DecodingCard(st.decodeProgress)
@@ -245,6 +246,26 @@ internal fun AnalysisScreen(
                             par != null, true,
                         ) { showParDialog = true }
                     }
+
+                    ScoringCard(
+                        score = st.score,
+                        string = string,
+                        fieldKey = st.uri,
+                        onPowerFactor = vm::setPowerFactor,
+                        onHit = vm::addHit,
+                        onOfficialTime = { ms ->
+                            val removed = vm.setOfficialTime(ms)
+                            if (removed > 0 && ms != null) {
+                                scope.launch {
+                                    snackbar.currentSnackbarData?.dismiss()
+                                    val msg = res.getString(R.string.video_official_snapped, TimeFormat.seconds(ms))
+                                    val r = snackbar.showSnackbar(msg, res.getString(R.string.video_undo), withDismissAction = false, duration = SnackbarDuration.Long)
+                                    if (r == SnackbarResult.ActionPerformed) vm.undo()
+                                }
+                            }
+                        },
+                        modifier = Modifier.padding(top = 16.dp),
+                    )
                 }
             }
         }

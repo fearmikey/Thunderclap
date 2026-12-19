@@ -91,6 +91,7 @@ fun VideoAnalysisRoute(onBack: () -> Unit, parTimesMs: List<Long> = emptyList())
             VideoPane(
                 vm.player, clock, asp, dur, args.string, args.beepMs, args.style,
                 showControls = args.showControls,
+                score = args.score,
                 modifier = if (args.onTap != null) Modifier.clickable(onClickLabel = playLabel, onClick = args.onTap) else Modifier,
             )
         }

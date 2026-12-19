@@ -16,11 +16,15 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.fearmikey.thunderclap.core.BeepCandidate
 import com.fearmikey.thunderclap.core.DetectionConfig
 import com.fearmikey.thunderclap.core.DetectionPreset
+import com.fearmikey.thunderclap.core.HitZone
 import com.fearmikey.thunderclap.core.OverlayStyle
+import com.fearmikey.thunderclap.core.PowerFactor
+import com.fearmikey.thunderclap.core.Scorecard
 import com.fearmikey.thunderclap.core.ShotString
 import com.fearmikey.thunderclap.core.VideoAnalysis
 import com.fearmikey.thunderclap.core.VideoAudio
 import com.fearmikey.thunderclap.core.VideoMarkers
+import com.fearmikey.thunderclap.core.VideoShotDetector
 import com.fearmikey.thunderclap.core.Waveform
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +70,8 @@ data class VideoUiState(
     val export: ExportState = ExportState.Idle,
     val canUndo: Boolean = false,
     val sampleRate: Int = 0,
+    /** Hits, power factor and official time entered for this clip (not tied to a timer session). */
+    val score: Scorecard = Scorecard(),
 ) {
     val string: ShotString get() = markers.toShotString(parTimesMs)
     val beepFreqHz: Double? get() = beepCandidates.getOrNull(beepIndex)?.freqHz
@@ -77,7 +83,9 @@ data class VideoUiState(
  * Owns the preview ExoPlayer so it survives configuration changes.
  */
 class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
-    private val _state = MutableStateFlow(VideoUiState(style = OverlayPrefs(app).load()))
+    private val _state = MutableStateFlow(
+        OverlayPrefs(app).let { VideoUiState(style = it.load(), score = Scorecard(powerFactor = it.loadPowerFactor())) },
+    )
     val state: StateFlow<VideoUiState> = _state.asStateFlow()
 
     val player: ExoPlayer = ExoPlayer.Builder(app)
@@ -109,6 +117,8 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     private var audio: VideoAudio? = null
+    /** High-band envelope for the shot detector, computed once per clip (beep and preset changes reuse it). */
+    private var shotEnvelope: VideoShotDetector.Envelope? = null
     private var loadJob: Job? = null
     private var exportJob: Job? = null
     private val exporter = OverlayExporter(app)
@@ -127,9 +137,12 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
     fun open(uri: Uri) {
         cancelExport()
         loadJob?.cancel()
-        audio = null; envelope = null; undo.clear(); playerRetries = 0
+        audio = null; envelope = null; shotEnvelope = null; undo.clear(); playerRetries = 0
         _state.update {
-            VideoUiState(phase = LoadPhase.DECODING, uri = uri, preset = it.preset, parTimesMs = it.parTimesMs, style = it.style)
+            VideoUiState(
+                phase = LoadPhase.DECODING, uri = uri, preset = it.preset, parTimesMs = it.parTimesMs, style = it.style,
+                score = Scorecard(powerFactor = it.score.powerFactor),
+            )
         }
         player.setMediaItem(MediaItem.fromUri(uri))
         player.prepare()
@@ -153,6 +166,7 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
             }
             audio = decoded
             val (env, cands) = withContext(Dispatchers.Default) {
+                shotEnvelope = VideoShotDetector.envelope(decoded.samples, decoded.sampleRate)
                 Waveform.envelope(decoded.samples, decoded.sampleRate) to VideoAnalysis.beepCandidates(decoded)
             }
             envelope = env
@@ -172,7 +186,8 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
         val st = _state.value
         val cands = if (index >= 0) st.beepCandidates else listOf(beep)
         val m = withContext(Dispatchers.Default) {
-            VideoAnalysis.markersFromBeep(a, beep, cands, DetectionConfig.preset(st.preset))
+            val env = shotEnvelope ?: VideoShotDetector.envelope(a.samples, a.sampleRate).also { shotEnvelope = it }
+            VideoAnalysis.markersFromBeep(a, beep, cands, DetectionConfig.preset(st.preset), env = env)
         }
         setMarkers(m, pushUndo) { it.copy(beepIndex = index, issue = null) }
     }
@@ -236,6 +251,31 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { extra(it.copy(markers = m, canUndo = undo.isNotEmpty())) }
     }
 
+    // ---- scoring
+
+    /** Tap on a hit zone: +1, the small minus: -1 (never below 0). */
+    fun addHit(zone: HitZone, delta: Int) =
+        _state.update { it.copy(score = it.score.copy(hits = it.score.hits.plus(zone, delta))) }
+
+    fun setPowerFactor(pf: PowerFactor) {
+        _state.update { it.copy(score = it.score.copy(powerFactor = pf)) }
+        prefs.savePowerFactor(pf)
+    }
+
+    /**
+     * Official time from the RO's timer (null = use the video time). When a shot lies within
+     * [OfficialTime.nearestShot]'s tolerance, it becomes the last shot and later markers are removed
+     * (one undoable edit). Returns the number of removed shots.
+     */
+    fun setOfficialTime(ms: Long?): Int {
+        val m = _state.value.markers
+        val snapped = ms?.let { m.snappedToOfficial(it) }
+        val removed = if (snapped != null) m.shotsMs.size - snapped.shotsMs.size else 0
+        if (snapped != null && removed > 0) setMarkers(snapped)
+        _state.update { it.copy(score = it.score.copy(officialTimeMs = ms)) }
+        return removed
+    }
+
     fun setStyle(s: OverlayStyle) {
         _state.update { it.copy(style = s) }
         prefs.save(s)
@@ -250,7 +290,7 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
         if (exporter.running) return
         player.pause()
         _state.update { it.copy(export = ExportState.Running(0, null)) }
-        exporter.start(uri, st.string, beep, st.style, st.hasAudio && st.info?.hasAudio != false) { file, error ->
+        exporter.start(uri, st.string, beep, st.style, st.score, st.hasAudio && st.info?.hasAudio != false) { file, error ->
             exportJob?.cancel()
             if (file == null) {
                 _state.update { it.copy(export = ExportState.Failed(error ?: "")) }
@@ -296,8 +336,8 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
         loadJob?.cancel()
         player.stop()
         player.clearMediaItems()
-        audio = null; envelope = null; undo.clear()
-        _state.update { VideoUiState(style = it.style) }
+        audio = null; envelope = null; shotEnvelope = null; undo.clear()
+        _state.update { VideoUiState(style = it.style, score = Scorecard(powerFactor = it.score.powerFactor)) }
         parFromCaller = emptyList()
     }
 

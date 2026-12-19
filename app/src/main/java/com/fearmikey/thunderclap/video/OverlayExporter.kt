@@ -30,6 +30,7 @@ import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import com.fearmikey.thunderclap.core.OverlayStyle
+import com.fearmikey.thunderclap.core.Scorecard
 import com.fearmikey.thunderclap.core.ShotString
 import com.google.common.collect.ImmutableList
 import kotlinx.coroutines.Dispatchers
@@ -42,12 +43,13 @@ class HudCanvasOverlay(
     private val string: ShotString,
     private val beepMs: Long,
     private val style: OverlayStyle,
+    private val score: Scorecard? = null,
 ) : CanvasOverlay(/* useInputFrameSize = */ true) {
     private val renderer = HudRenderer(labels)
 
     override fun onDraw(canvas: Canvas, presentationTimeUs: Long) {
         canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-        renderer.draw(canvas, canvas.width, canvas.height, string, presentationTimeUs / 1000 - beepMs, style)
+        renderer.draw(canvas, canvas.width, canvas.height, string, presentationTimeUs / 1000 - beepMs, style, score = score)
     }
 }
 
@@ -76,12 +78,13 @@ class OverlayExporter(private val context: Context) {
         string: ShotString,
         beepMs: Long,
         style: OverlayStyle,
+        score: Scorecard,
         hasAudio: Boolean,
         onRendered: (file: File?, error: String?) -> Unit,
     ) {
         check(transformer == null)
         startedAt = SystemClock.elapsedRealtime()
-        run(source, string, beepMs, style, hasAudio, onRendered, retriesLeft = 2)
+        run(source, string, beepMs, style, score, hasAudio, onRendered, retriesLeft = 2)
     }
 
     private fun run(
@@ -89,13 +92,14 @@ class OverlayExporter(private val context: Context) {
         string: ShotString,
         beepMs: Long,
         style: OverlayStyle,
+        score: Scorecard,
         hasAudio: Boolean,
         onRendered: (file: File?, error: String?) -> Unit,
         retriesLeft: Int,
     ) {
         val out = File(context.cacheDir, "export-${SystemClock.elapsedRealtime()}.mp4")
         tempFile = out
-        val overlay = HudCanvasOverlay(HudLabels.from(context), string, beepMs, style)
+        val overlay = HudCanvasOverlay(HudLabels.from(context), string, beepMs, style, score)
         val item = EditedMediaItem.Builder(MediaItem.fromUri(source))
             .setRemoveAudio(!style.keepAudio || !hasAudio)
             .setEffects(Effects(ImmutableList.of(), ImmutableList.of<Effect>(OverlayEffect(ImmutableList.of<TextureOverlay>(overlay)))))
@@ -119,7 +123,7 @@ class OverlayExporter(private val context: Context) {
                     // A decoder that fails mid-stream: skip it and start over with the next one.
                     val bad = exportException.codecInfo?.takeIf { it.isDecoder }?.name
                     if (bad != null && retriesLeft > 0 && CodecFallback.markFailed(bad)) {
-                        run(source, string, beepMs, style, hasAudio, onRendered, retriesLeft - 1)
+                        run(source, string, beepMs, style, score, hasAudio, onRendered, retriesLeft - 1)
                     } else {
                         onRendered(null, exportException.errorCodeName)
                     }

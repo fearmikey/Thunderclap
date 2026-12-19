@@ -6,8 +6,8 @@
     <string name="video_subtitle_short">From Photos · %1$s</string>
     <string name="video_more">More options</string>
     <string name="video_pick_another">Pick another video</string>
-    <string name="video_empty_title">Pick a video of your string</string>
-    <string name="video_empty_body">Thunderclap finds the start beep and every shot in the clip\'s audio, then burns the timer and splits into a copy of the video. Everything stays on this phone.</string>
+    <string name="video_empty_title">Score a video</string>
+    <string name="video_empty_body">Pick a match or practice video. Thunderclap finds the beep and your shots, you enter your hits, and it exports the video with your time, splits and hit factor. Everything stays on this phone.</string>
     <string name="video_pick">Pick video</string>
     <string name="video_decoding">Reading audio… %1$d%%</string>
 
@@ -102,4 +102,53 @@
     <string name="video_hud_shot">SHOT %1$d / %2$d</string>
     <string name="video_hud_under_par">%1$s UNDER PAR</string>
     <string name="video_hud_over_par">%1$s OVER PAR</string>
+    <string name="video_hud_hf">HF</string>
+    <!-- Points, time in seconds, power factor: "40 pts · 6.53 s · Minor" -->
+    <string name="video_hud_score_line">%1$s · %2$s s · %3$s</string>
+    <!-- One hit count on the HUD: "A 6" -->
+    <string name="video_hud_hit_item">%1$s %2$d</string>
+    <string name="video_hud_separator">" · "</string>
+
+    <!-- Hit factor scoring (USPSA / IPSC) -->
+    <string name="video_scoring">Scoring</string>
+    <string name="video_pf_major">Major</string>
+    <string name="video_pf_minor">Minor</string>
+    <string name="video_zone_a">A</string>
+    <string name="video_zone_c">C</string>
+    <string name="video_zone_d">D</string>
+    <string name="video_zone_m">M</string>
+    <string name="video_zone_ns">NS</string>
+    <string name="video_zone_p">P</string>
+    <!-- Content descriptions of the hit counters: "Add A hits" -->
+    <string name="video_zone_add">Add %1$s</string>
+    <string name="video_zone_remove">Remove %1$s</string>
+    <string name="video_zone_a_name">A hits</string>
+    <string name="video_zone_c_name">C hits</string>
+    <string name="video_zone_d_name">D hits</string>
+    <string name="video_zone_m_name">Misses</string>
+    <string name="video_zone_ns_name">No-shoots</string>
+    <string name="video_zone_p_name">Procedurals</string>
+    <string name="video_official_time">Official time</string>
+    <string name="video_official_hint">From the RO\'s timer (optional)</string>
+    <string name="video_official_note">Using the official time %1$s s (video %2$s s)</string>
+    <string name="video_official_snapped">Shots after %1$s s removed to match the official time</string>
+    <plurals name="video_points">
+        <item quantity="one">%1$d pt</item>
+        <item quantity="other">%1$d pts</item>
+    </plurals>
+    <string name="video_score_points">Points</string>
+    <string name="video_score_time">Time</string>
+    <string name="video_score_hf">Hit factor</string>
+    <string name="video_score_none">–</string>
+    <string name="video_score_empty">Tap a zone to count your hits</string>
+    <!-- "6 shots detected, 7 rounds scored" -->
+    <string name="video_rounds_mismatch">%1$s detected, %2$s scored</string>
+    <plurals name="video_rounds">
+        <item quantity="one">%d round</item>
+        <item quantity="other">%d rounds</item>
+    </plurals>
+    <string name="video_score_result">Hit factor result</string>
+    <string name="video_score_result_on">Shows HF, points and hits after the last shot</string>
+    <string name="video_score_result_none">Enter your hits on the analysis screen first</string>
+    <string name="cd_score_video">Score a video</string>
 </resources>

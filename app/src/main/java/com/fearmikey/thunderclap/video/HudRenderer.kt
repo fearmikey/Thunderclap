@@ -8,11 +8,16 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.withTranslation
 import com.fearmikey.thunderclap.R
+import com.fearmikey.thunderclap.core.HitFactor
+import com.fearmikey.thunderclap.core.HitZone
 import com.fearmikey.thunderclap.core.Hud
 import com.fearmikey.thunderclap.core.HudBox
 import com.fearmikey.thunderclap.core.OverlayLayout
 import com.fearmikey.thunderclap.core.OverlayStyle
+import com.fearmikey.thunderclap.core.PowerFactor
+import com.fearmikey.thunderclap.core.Scorecard
 import com.fearmikey.thunderclap.core.ShotString
 import com.fearmikey.thunderclap.core.TimeFormat
 import com.fearmikey.thunderclap.ui.theme.Tc
@@ -26,6 +31,17 @@ data class HudLabels(
     val underPar: String,
     val overPar: String,
     val locale: Locale,
+    val hf: String,
+    /** Points, time, power factor ("40 pts · 6.53 s · Minor"). */
+    val scoreLine: String,
+    val pointsOne: String,
+    val pointsOther: String,
+    val major: String,
+    val minor: String,
+    /** One hit count ("A 6"). */
+    val hitItem: String,
+    val separator: String,
+    val zones: Map<HitZone, String>,
 ) {
     companion object {
         fun from(context: Context) = HudLabels(
@@ -34,6 +50,24 @@ data class HudLabels(
             underPar = context.getString(R.string.video_hud_under_par),
             overPar = context.getString(R.string.video_hud_over_par),
             locale = context.resources.configuration.locales[0],
+            hf = context.getString(R.string.video_hud_hf),
+            scoreLine = context.getString(R.string.video_hud_score_line),
+            pointsOne = context.resources.getQuantityString(R.plurals.video_points, 1),
+            pointsOther = context.resources.getQuantityString(R.plurals.video_points, 2),
+            major = context.getString(R.string.video_pf_major),
+            minor = context.getString(R.string.video_pf_minor),
+            hitItem = context.getString(R.string.video_hud_hit_item),
+            separator = context.getString(R.string.video_hud_separator),
+            zones = zoneLabels(context),
+        )
+
+        fun zoneLabels(context: Context): Map<HitZone, String> = mapOf(
+            HitZone.A to context.getString(R.string.video_zone_a),
+            HitZone.C to context.getString(R.string.video_zone_c),
+            HitZone.D to context.getString(R.string.video_zone_d),
+            HitZone.MISS to context.getString(R.string.video_zone_m),
+            HitZone.NO_SHOOT to context.getString(R.string.video_zone_ns),
+            HitZone.PROCEDURAL to context.getString(R.string.video_zone_p),
         )
     }
 }
@@ -70,8 +104,19 @@ class HudRenderer(private val labels: HudLabels) {
     /**
      * @param tMs time since the start beep (negative before it).
      * @param beepKnown false draws nothing (no beep yet, so no meaningful time).
+     * @param score hits entered for the run: once the string is done (and [OverlayStyle.showScore])
+     *   a hit factor panel is drawn in the timer's column; an official time replaces the final time.
      */
-    fun draw(canvas: Canvas, width: Int, height: Int, string: ShotString, tMs: Long, style: OverlayStyle, beepKnown: Boolean = true) {
+    fun draw(
+        canvas: Canvas,
+        width: Int,
+        height: Int,
+        string: ShotString,
+        tMs: Long,
+        style: OverlayStyle,
+        beepKnown: Boolean = true,
+        score: Scorecard? = null,
+    ) {
         if (!beepKnown || width <= 0 || height <= 0) return
         canvasRef = canvas
         val u = OverlayLayout.unit(width, height, style)
@@ -80,7 +125,8 @@ class HudRenderer(private val labels: HudLabels) {
 
         // --- timer panel: measure
         val brand = labels.brand
-        val time = TimeFormat.seconds(frame.elapsedMs)
+        val official = score?.officialTimeMs
+        val time = TimeFormat.seconds(if (frame.finished && official != null) official else frame.elapsedMs)
         val shots = String.format(labels.locale, labels.shotFormat, frame.shotsFired, string.shotCount)
         val delta = frame.parDeltaMs
         val pill = if (showPar && frame.finished && delta != null) {
@@ -118,7 +164,26 @@ class HudRenderer(private val labels: HudLabels) {
             splitsH = rows.count() * rowH + 2 * pad
         }
 
-        val place = OverlayLayout.place(width, height, style, timerW, timerH, splitsW, splitsH)
+        // --- score panel: measure (after the last shot, when hits were entered)
+        val hf = score?.takeIf { style.showScore && frame.finished && !it.hits.isEmpty }?.hitFactor(string)
+        var scoreLines: Triple<String, String, String>? = null
+        var scoreW = 0f
+        var scoreH = 0f
+        if (score != null && hf != null) {
+            val pts = String.format(labels.locale, if (score.points == 1) labels.pointsOne else labels.pointsOther, score.points)
+            val pf = if (score.powerFactor == PowerFactor.MAJOR) labels.major else labels.minor
+            val line = String.format(labels.locale, labels.scoreLine, pts, TimeFormat.seconds(score.timeMs(string) ?: 0), pf)
+            val hits = HitZone.entries
+                .filter { it.ordinal <= HitZone.MISS.ordinal || score.hits.count(it) > 0 }
+                .joinToString(labels.separator) { String.format(labels.locale, labels.hitItem, labels.zones[it] ?: it.name, score.hits.count(it)) }
+            val value = HitFactor.format(hf)
+            scoreLines = Triple(value, line, hits)
+            val hfW = measure(labels.hf, bold, 2.6f * u, 0.1f) + 0.9f * u + measure(value, semi, 5.6f * u, 0.01f)
+            scoreW = max(hfW, max(measure(line, bold, 1.9f * u, 0.06f), measure(hits, bold, 1.9f * u, 0.06f))) + 4f * u
+            scoreH = SCORE_TOP * u + 5.6f * u * 0.9f + 0.6f * u + 2 * 1.9f * u * 1.2f + 0.3f * u + 1.4f * u
+        }
+
+        val place = OverlayLayout.place(width, height, style, timerW, timerH, splitsW, splitsH, scoreW, scoreH)
 
         // --- timer panel: draw
         val t = place.timer
@@ -155,6 +220,27 @@ class HudRenderer(private val labels: HudLabels) {
             }
         }
 
+        // --- score panel: draw (content measured at scale 1, drawn at the placement's scale)
+        val sb = place.score
+        val lines = scoreLines
+        if (sb != null && lines != null) {
+            val k = place.scoreScale
+            canvas.withTranslation(sb.left, sb.top) {
+                scale(k, k)
+                roundRect(HudBox(0f, 0f, sb.width / k, sb.height / k), 1.4f * u, panelBg)
+                val sx = 2f * u
+                var sy = SCORE_TOP * u
+                val hfH = 5.6f * u * 0.9f
+                textLine(canvas, labels.hf, sx, sy, hfH, bold, 2.6f * u, 0.1f, live)
+                textLine(canvas, lines.first, sx + measure(labels.hf, bold, 2.6f * u, 0.1f) + 0.9f * u, sy, hfH, semi, 5.6f * u, 0.01f, white)
+                sy += hfH + 0.6f * u
+                val lineH = 1.9f * u * 1.2f
+                textLine(canvas, lines.second, sx, sy, lineH, bold, 1.9f * u, 0.06f, ink)
+                sy += lineH + 0.3f * u
+                textLine(canvas, lines.third, sx, sy, lineH, bold, 1.9f * u, 0.06f, brandInk)
+            }
+        }
+
         // --- timeline: draw
         place.timeline?.let { b ->
             roundRect(b, 1.5f * u, lineBg)
@@ -174,6 +260,10 @@ class HudRenderer(private val labels: HudLabels) {
             }
         }
         canvasRef = null
+    }
+
+    private companion object {
+        const val SCORE_TOP = 1.2f
     }
 
     private fun measure(s: String, tf: Typeface, size: Float, spacingEm: Float): Float {
