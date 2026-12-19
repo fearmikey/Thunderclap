@@ -37,6 +37,16 @@
   },
   "data_flow_pattern": "Mic PCM -> ShotDetector onsets (sample index) -> TimerMachine events (ms on the audio clock) -> TimerState -> UI. Video: picked Uri -> decoded mono PCM -> StringAnalyzer -> editable ShotString -> Hud.at(t) -> preview overlay + Transformer CanvasOverlay export.",
   "feature_map": {
+    "live_timer": {
+      "live_timer": "TimerScreen -> TimerViewModel.start -> TimerEngine (AudioRecord + ShotDetector + BeepPlayer) -> TimerMachine -> EngineSnapshot; finished strings -> SessionStore",
+      "start_beep_timing": "TimerEngine.serviceStartBeep/resolveBeep: provisional -> AudioTrack/AudioRecord timestamps + btDelayMs -> BeepAlign in the mic stream (BeepSource MIC/TIMESTAMP stored per string)",
+      "dry_fire": "FireMode.DRY: click detection with the dry detection config, or par-only (no mic, no permission); reps list, PAUSE/NEXT REP/END",
+      "drills": "DrillScreen -> TimerViewModel.saveDrill/selectDrill -> DrillStore",
+      "beep_and_detection": "SettingsScreen -> SettingsStore (per fire mode preset/config); LevelMonitor for the meter and calibration (DetectionConfig.sensitivityForPeak)",
+      "history_review": "HistoryScreen/ReviewScreen -> SessionStore; edits via ShotString.withShotRemoved/Added/Moved; CSV via SessionCsv + CreateDocument",
+      "video_entry": "ReviewScreen Analyze video -> Dest.Video -> ui.video.VideoAnalysisRoute(onBack, parTimesMs)",
+      "emulator_testing": "debug build: adb shell am start -n com.fearmikey.thunderclap/.MainActivity --ez debug_file_mic true; files/mic.pcm from scripts/make-test-pcm.py"
+    },
     "video": {
       "pick_and_analyze": "PickVisualMedia(VideoOnly) -> VideoAnalysisViewModel.open -> VideoProbe + AudioDecoder -> VideoAnalysis.beepCandidates -> markersFromBeep (DetectionConfig preset Outdoor/Indoor)",
       "edit_markers": "WaveformScrubber gestures -> VideoAnalysisViewModel.moveShot/removeShot/addShot/moveBeep/pickBeep/setBeepAt (undo stack) -> VideoMarkers.toShotString(par)",
@@ -48,6 +58,36 @@
     }
   },
   "modules": {
+    "live_timer": {
+      "core_live_timing": "app/src/main/java/com/fearmikey/thunderclap/core/LiveTiming.kt: SampleClock (mic sample <-> ms, timestamp mapping), SampleRing (recent mic audio by absolute index), BeepAlign (search window + find our start beep with BeepDetector, fade-corrected onset), MuteWindows, ToneCheck (par-beep onset vs shot, Goertzel)",
+      "audio": {
+        "app/src/main/java/com/fearmikey/thunderclap/audio/MicSource.kt": "MicSource interface (+FrameTime), AudioRecordMicSource (48 kHz mono float, UNPROCESSED if supported else VOICE_RECOGNITION, AudioRecord timestamps), MicSources factory (debug FileMicSource via reflection, permission check)",
+        "app/src/main/java/com/fearmikey/thunderclap/audio/BeepPlayer.kt": "Streaming low-latency AudioTrack kept playing per run; pre-rendered ToneSynth beep written on demand; beepStartNanos from AudioTrack timestamps (fallback timing)",
+        "app/src/main/java/com/fearmikey/thunderclap/audio/LevelMonitor.kt": "MeterBar/MeterHistory (25 ms bars) + LevelMonitor thread for the Beep & detection meter, hit count and calibration peaks",
+        "app/src/debug/java/com/fearmikey/thunderclap/audio/FileMicSource.kt": "Debug only: streams files/mic.pcm (48 kHz mono float32 LE) in real time; enabled with the debug_file_mic intent extra or the debug switch on Beep & detection"
+      },
+      "timer": {
+        "app/src/main/java/com/fearmikey/thunderclap/timer/TimerEngine.kt": "One worker thread per run: mic read -> ShotDetector -> TimerMachine on the mic sample clock; start beep placed by timestamps (+Bluetooth delay) then aligned in the mic stream (BeepAlign), shots held until placed; par beeps with ToneCheck windows; FinishedString events; EngineSnapshot StateFlow (meter, elapsed). Par-only dry fire runs on a nanoTime clock without the mic",
+        "app/src/main/java/com/fearmikey/thunderclap/timer/TimerViewModel.kt": "Activity-scoped AndroidViewModel: stores, engine, level monitor, current session (continues while drill + fire mode stay the same; Reset/End start a new one), drill selection, settings actions, string edits, CSV export"
+      },
+      "data": {
+        "app/src/main/java/com/fearmikey/thunderclap/data/Models.kt": "AppSettings (beep, Bluetooth delay, fire mode, detection preset + config per fire mode, last drill, debug file mic), BeepSettings, Session, StringRecord",
+        "app/src/main/java/com/fearmikey/thunderclap/data/Codecs.kt": "DrillCodec (drills.json), SessionCodec (sessions/<id>.json), SessionCsv (one row per shot)",
+        "app/src/main/java/com/fearmikey/thunderclap/data/Stores.kt": "SettingsStore (SharedPreferences 'settings'), DrillStore (files/drills.json seeded from DrillPresets), SessionStore (files/sessions/*.json), atomic temp+rename writes"
+      },
+      "ui": {
+        "app/src/main/java/com/fearmikey/thunderclap/ui/nav/AppNav.kt": "Hand-rolled back stack (Timer, Drill, Settings, History, Review(id), Video(pars)) with SaveableStateHolder; Video calls ui.video.VideoAnalysisRoute",
+        "app/src/main/java/com/fearmikey/thunderclap/ui/timer/TimerScreen.kt": "Mockups s1 (result), s2 (running live), s3 (dry fire ring + reps); app bar with LIVE/DRY + history, drill card with tune menu (Drill setup / Beep & detection), mic permission rationale, keep-screen-on while active",
+        "app/src/main/java/com/fearmikey/thunderclap/ui/timer/Fmt.kt": "Delay/number formatting helpers",
+        "app/src/main/java/com/fearmikey/thunderclap/ui/drill/DrillScreen.kt": "Mockup s4: drill chips (+ New), name, start signal (Instant/Fixed/Random + sliders), par times (edit dialog), expected shots, auto-repeat + rest, hit factor, click detection (dry), delete",
+        "app/src/main/java/com/fearmikey/thunderclap/ui/settings/SettingsScreen.kt": "Mockup s5: volume, pitch, duration, test beep, Bluetooth delay dialog, detection presets, sensitivity with live meter + hits, echo rejection, calibration dialog, debug file-mic switch",
+        "app/src/main/java/com/fearmikey/thunderclap/ui/history/HistoryScreens.kt": "History list (long-press delete) and mockup s6 review: editable shot timeline (tap marker removes, tap ghost restores, tap line adds, drag moves), session table, share text, Export CSV (CreateDocument), Analyze video",
+        "app/src/main/java/com/fearmikey/thunderclap/ui/components/Components.kt": "Tc-styled building blocks: cards, pills, chips, segmented row, switch, sliders (single/range), GoButton, RoundAction, StringTimeline, MeterBars",
+        "app/src/main/java/com/fearmikey/thunderclap/ui/components/Bars.kt": "TopBar, AccentButton, SecondaryButton"
+      },
+      "resources": "app/src/main/res/values/strings_timer.xml",
+      "scripts": "scripts/make-test-pcm.py (synthetic mic recording for FileMicSource)"
+    },
     "video": {
       "app/src/main/java/com/fearmikey/thunderclap/core/VideoAnalysis.kt": "VideoAudio (decoded mono PCM + media time of sample 0), VideoAnalysis (beep candidates, markers from a beep with burst-peak loudness filter for lossy audio, manual beep at playhead), PcmMix (MediaCodec PCM 16-bit/float interleaved -> mono)",
       "app/src/main/java/com/fearmikey/thunderclap/core/VideoMarkers.kt": "VideoMarkers (beep + shots in media ms, edit ops, ShotString), WaveWindow (visible waveform slice, px<->ms, zoom, follow), Waveform (1 ms envelope, peaks, sqrt display scale, marker hit test), MediaTime (0:04.21 formats, ETA)",
@@ -65,7 +105,7 @@
       "app/src/main/java/com/fearmikey/thunderclap/ui/video/VideoPane.kt": "PlayerClock (~30 fps position poll), PaneArgs, VideoPane (16:9 frame, PlayerSurface TextureView, HUD Canvas via HudRenderer, play/time controls)",
       "app/src/main/java/com/fearmikey/thunderclap/ui/video/OverlayScreen.kt": "s8: layout segments, corner picker, size slider, par result + keep audio switches, export progress/ETA/cancel, saved/failed cards, keep screen on while exporting",
       "app/src/main/java/com/fearmikey/thunderclap/ui/video/VideoWidgets.kt": "Shared video-screen pieces styled with Tc tokens (card, section label, buttons, round action, setting row, switch)",
-      "app/src/debug/java/com/fearmikey/thunderclap/video/DebugVideoEntryActivity.kt": "Debug-only entry to the video screen (adb am start ... --es par 2.00) until the app navigation links it; declared in app/src/debug/AndroidManifest.xml",
+      "app/src/debug/java/com/fearmikey/thunderclap/video/DebugVideoEntryActivity.kt": "Debug-only direct entry to the video screen (adb am start ... --es par 2.00); the app reaches it from Review -> Analyze video",
       "app/src/main/res/values/strings_video.xml": "All video analysis/overlay/HUD strings",
       "scripts/make-test-video.py": "Builds a synthetic test clip (testsrc2 + python-synthesized beep at 4.21 s, 6 shots, neighbor-bay shot) and prints the ground truth"
     }
@@ -76,9 +116,8 @@
   },
   "tests": {
     "unit": "app/src/test/java/com/fearmikey/thunderclap/core/CoreTest.kt (synthetic audio: shots, echoes, clicks, beeps at 16/44.1/48 kHz; ShotString, Drill, TimerMachine, Hud, ToneSynth)",
+    "unit_live_timer": "app/src/test/java/com/fearmikey/thunderclap/data/LiveTimerTest.kt (sample clock, ring, beep alignment, tone check, mute windows, end-to-end string on the sample clock, meter, drill/session JSON, CSV)",
     "unit_video": "app/src/test/java/com/fearmikey/thunderclap/core/VideoCoreTest.kt (VideoMarkers, WaveWindow, Waveform, MediaTime, OverlayLayout, VideoAnalysis on synthetic clips incl. soft-attack shots and an audio start offset, PcmMix)"
   },
-  "known_gaps_and_stubs": [
-    "MainActivity shows a placeholder until the timer UI lands"
-  ]
+  "known_gaps_and_stubs": []
 }

@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Live timer, drills, beep & detection, history (live-timer branch) -->
+
+    <!-- App bar -->
+    <string name="brand_title" translatable="false">THUNDERCLAP</string>
+    <string name="mode_live">LIVE</string>
+    <string name="mode_dry">DRY</string>
+    <string name="cd_history">History</string>
+    <string name="cd_drill_menu">Drill and settings</string>
+    <string name="menu_drill_setup">Drill setup</string>
+    <string name="menu_beep_detection">Beep &amp; detection</string>
+
+    <!-- Drill card summary -->
+    <plurals name="drill_shots">
+        <item quantity="one">%d shot</item>
+        <item quantity="other">%d shots</item>
+    </plurals>
+    <string name="drill_start_instant">Instant start</string>
+    <string name="drill_start_fixed">Fixed %1$s s</string>
+    <string name="drill_start_random">Random %1$s–%2$s s</string>
+    <string name="drill_par">Par %1$s</string>
+    <string name="drill_auto_repeat">Auto-repeat</string>
+    <string name="drill_no_par">No par</string>
+    <string name="drill_sep" translatable="false">" · "</string>
+
+    <!-- Result (s1) -->
+    <string name="hero_total_string">TOTAL · STRING %1$d</string>
+    <string name="hero_ready">READY</string>
+    <string name="unit_seconds">s</string>
+    <string name="pill_under_par">%1$s UNDER PAR</string>
+    <string name="pill_over_par">%1$s OVER PAR</string>
+    <string name="pill_on_par">ON PAR</string>
+    <string name="stat_first_shot">FIRST SHOT</string>
+    <string name="stat_best_split">BEST SPLIT</string>
+    <string name="stat_avg_split">AVG SPLIT</string>
+    <string name="stat_empty" translatable="false">–</string>
+    <string name="tl_beep">BEEP</string>
+    <string name="tl_par">PAR %1$s</string>
+    <string name="splits_col_num">#</string>
+    <string name="splits_col_split">SPLIT</string>
+    <string name="splits_col_time">TIME</string>
+    <string name="result_no_shots">No shots detected</string>
+    <string name="result_hint_first">Press Start, wait for the beep and shoot</string>
+    <string name="action_start">START</string>
+    <string name="action_stop">STOP</string>
+    <string name="action_reset">RESET</string>
+    <string name="action_review">REVIEW</string>
+    <string name="rest_next_in">Next string in %1$d s</string>
+
+    <!-- Running (s2) -->
+    <string name="pill_listening">LISTENING</string>
+    <string name="pill_par_only">PAR ONLY</string>
+    <string name="run_head">%1$s · STRING %2$d</string>
+    <string name="run_stand_by">STAND BY</string>
+    <string name="kv_shots">SHOTS</string>
+    <string name="kv_shots_of">" / %1$d"</string>
+    <string name="kv_last_split">LAST SPLIT</string>
+    <string name="input_level">INPUT LEVEL</string>
+    <string name="threshold">THRESHOLD</string>
+    <string name="preset_mode_pill">%1$s %2$s</string>
+    <plurals name="stops_after_shots_or_silence">
+        <item quantity="one">Stops automatically after %1$d shot or %2$d s of silence</item>
+        <item quantity="other">Stops automatically after %1$d shots or %2$d s of silence</item>
+    </plurals>
+    <string name="stops_after_silence">Stops automatically after %1$d s of silence</string>
+    <string name="stops_after_par">Stops after the last par beep</string>
+    <string name="mic_failed">The microphone could not be opened</string>
+
+    <!-- Dry fire (s3) -->
+    <string name="rep_n">REP %1$d</string>
+    <string name="click_detect_level">CLICK DETECT · %1$s</string>
+    <string name="level_high">HIGH</string>
+    <string name="level_medium">MEDIUM</string>
+    <string name="level_low">LOW</string>
+    <string name="elapsed">ELAPSED</string>
+    <string name="par_beep_at">PAR BEEP AT %1$s</string>
+    <string name="no_par_set">NO PAR SET</string>
+    <string name="reps_col_rep">REP</string>
+    <string name="reps_col_click">CLICK</string>
+    <string name="reps_delay">delay %1$s s</string>
+    <string name="cd_under_par">Under par</string>
+    <string name="cd_over_par">Over par</string>
+    <string name="action_pause">PAUSE</string>
+    <string name="action_next_rep">NEXT REP</string>
+    <string name="action_end">END</string>
+
+    <!-- Mic permission -->
+    <string name="mic_rationale_title">Microphone</string>
+    <string name="mic_rationale_body">Thunderclap listens for shots (or trigger clicks) while a string is being timed and on the sensitivity test. Audio is analyzed on the phone and never stored; only shot times are saved.</string>
+    <string name="mic_rationale_allow">Allow</string>
+    <string name="mic_denied">Without the microphone the timer can\'t detect shots. Dry fire with click detection off works without it.</string>
+    <string name="mic_allow_meter">Allow microphone</string>
+
+    <!-- Drill setup (s4) -->
+    <string name="drill_title">Drill</string>
+    <string name="drill_new">New</string>
+    <string name="drill_new_name">My drill %1$d</string>
+    <string name="drill_name">Name</string>
+    <string name="section_start_signal">START SIGNAL</string>
+    <string name="start_instant">Instant</string>
+    <string name="start_fixed">Fixed</string>
+    <string name="start_random">Random</string>
+    <string name="delay_range">Delay range</string>
+    <string name="delay_fixed">Delay</string>
+    <string name="delay_instant">Beep as soon as you press Start</string>
+    <string name="seconds_value">%1$s s</string>
+    <string name="seconds_range">%1$s – %2$s s</string>
+    <string name="axis_0" translatable="false">0</string>
+    <string name="axis_5" translatable="false">5</string>
+    <string name="axis_10s">10 s</string>
+    <string name="section_par_times">PAR TIMES</string>
+    <string name="par_n">Par %1$d</string>
+    <string name="par_beep_after">Beep at %1$s s after start</string>
+    <string name="par_add">Add par time</string>
+    <string name="par_edit_title">Par %1$d</string>
+    <string name="par_edit_hint">Seconds after the start beep</string>
+    <string name="par_invalid">Enter a time between 0.10 and 300 s</string>
+    <string name="section_string">STRING</string>
+    <string name="expected_shots">Expected shots</string>
+    <string name="expected_shots_sub">Timer stops after the last shot</string>
+    <string name="expected_shots_none">No limit: stops on silence or Stop</string>
+    <string name="expected_shots_any">Any</string>
+    <string name="cd_minus">Fewer</string>
+    <string name="cd_plus">More</string>
+    <string name="auto_repeat">Auto-repeat</string>
+    <string name="auto_repeat_sub">Next start after %1$d s rest</string>
+    <string name="hit_factor">Hit factor</string>
+    <string name="hit_factor_sub">Enter points after each string</string>
+    <string name="click_detection">Click detection</string>
+    <string name="click_detection_sub">Off = par beeps only, no microphone</string>
+    <string name="drill_delete">Delete drill</string>
+    <string name="drill_delete_confirm">Delete \"%1$s\"?</string>
+
+    <!-- Beep & detection (s5) -->
+    <string name="settings_title">Beep &amp; detection</string>
+    <string name="section_start_beep">START BEEP</string>
+    <string name="volume">Volume</string>
+    <string name="percent_value">%1$d%%</string>
+    <string name="pitch">Pitch</string>
+    <string name="hz_value">%1$s Hz</string>
+    <string name="pitch_min" translatable="false">800</string>
+    <string name="pitch_max" translatable="false">4,000</string>
+    <string name="duration">Duration</string>
+    <string name="ms_value">%1$d ms</string>
+    <string name="test_beep">Test beep</string>
+    <string name="bt_delay">Bluetooth delay comp.</string>
+    <string name="bt_delay_title">Bluetooth delay compensation</string>
+    <string name="bt_delay_body">Used only when the microphone can\'t hear the start beep (for example a Bluetooth earpiece). Set it to your headset\'s audio delay.</string>
+    <string name="section_shot_detection">SHOT DETECTION</string>
+    <string name="preset_outdoor">Outdoor</string>
+    <string name="preset_indoor">Indoor</string>
+    <string name="preset_dry_fire">Dry fire</string>
+    <string name="preset_custom">Custom</string>
+    <string name="sensitivity">Sensitivity</string>
+    <string name="sensitivity_value">%1$d / 10</string>
+    <string name="live_input_hint">Live input — clap or dry-fire to test</string>
+    <plurals name="hits">
+        <item quantity="one">%d hit</item>
+        <item quantity="other">%d hits</item>
+    </plurals>
+    <string name="echo_rejection">Echo rejection</string>
+    <string name="calibrate">Calibrate</string>
+    <string name="calibrate_sub">Fire 3 shots to set the threshold</string>
+    <string name="calibrate_title">Calibrate</string>
+    <string name="calibrate_body">Fire 3 shots (or 3 dry-fire clicks) from your usual position. The sensitivity is set so the quietest one is still detected with room to spare.</string>
+    <string name="calibrate_progress">%1$d of 3</string>
+    <string name="calibrate_result">Sensitivity %1$d / 10 (quietest hit %2$d dBFS)</string>
+    <string name="calibrate_apply">Apply</string>
+    <string name="calibrate_restart">Start over</string>
+    <string name="debug_file_mic">Debug: use files/mic.pcm as the microphone</string>
+
+    <!-- History & review (s6) -->
+    <string name="history_title">History</string>
+    <string name="history_empty">No strings yet. Time a string and it shows up here.</string>
+    <string name="history_row_meta">%1$s · %2$s</string>
+    <plurals name="strings_count">
+        <item quantity="one">%d string</item>
+        <item quantity="other">%d strings</item>
+    </plurals>
+    <string name="history_best">Best %1$s</string>
+    <string name="session_delete_confirm">Delete this session (%1$s)?</string>
+    <string name="mode_label_live">live</string>
+    <string name="mode_label_dry">dry fire</string>
+    <string name="review_meta">%1$s · %2$s %3$s · %4$s</string>
+    <string name="review_string_timeline">STRING %1$d · TIMELINE</string>
+    <string name="review_hint">Tap a marker to drop an echo or add a missed shot</string>
+    <string name="section_session">SESSION</string>
+    <string name="session_best_avg">BEST %1$s · AVG %2$s</string>
+    <string name="col_total">TOTAL</string>
+    <string name="col_first">FIRST</string>
+    <string name="col_best">BEST</string>
+    <string name="col_par">PAR</string>
+    <string name="export_csv">Export CSV</string>
+    <string name="analyze_video">Analyze video</string>
+    <string name="cd_share">Share</string>
+    <string name="cd_delete_session">Delete session</string>
+    <string name="export_done">CSV saved</string>
+    <string name="export_failed">Could not save the CSV</string>
+    <string name="csv_file_name">thunderclap-%1$s.csv</string>
+    <string name="share_text_header">%1$s, %2$s</string>
+    <string name="share_text_string">String %1$d: %2$s s (%3$s)</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+</resources>

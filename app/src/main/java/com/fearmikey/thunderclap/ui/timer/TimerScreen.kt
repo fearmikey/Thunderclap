@@ -1,0 +1,630 @@
+package com.fearmikey.thunderclap.ui.timer
+
+import android.Manifest
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Cancel
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Hearing
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.StopCircle
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fearmikey.thunderclap.R
+import com.fearmikey.thunderclap.audio.meterLevel
+import com.fearmikey.thunderclap.core.DetectionPreset
+import com.fearmikey.thunderclap.core.Drill
+import com.fearmikey.thunderclap.core.FireMode
+import com.fearmikey.thunderclap.core.Phase
+import com.fearmikey.thunderclap.core.ShotString
+import com.fearmikey.thunderclap.core.StartMode
+import com.fearmikey.thunderclap.core.TimeFormat
+import com.fearmikey.thunderclap.core.TimerConfig
+import com.fearmikey.thunderclap.data.Session
+import com.fearmikey.thunderclap.timer.EngineSnapshot
+import com.fearmikey.thunderclap.timer.TimerViewModel
+import com.fearmikey.thunderclap.ui.components.GoButton
+import com.fearmikey.thunderclap.ui.components.GoStyle
+import com.fearmikey.thunderclap.ui.components.MeterBars
+import com.fearmikey.thunderclap.ui.components.Pill
+import com.fearmikey.thunderclap.ui.components.RoundAction
+import com.fearmikey.thunderclap.ui.components.RowDivider
+import com.fearmikey.thunderclap.ui.components.SectionLabel
+import com.fearmikey.thunderclap.ui.components.StringTimeline
+import com.fearmikey.thunderclap.ui.components.TcCard
+import com.fearmikey.thunderclap.ui.components.TcText
+import com.fearmikey.thunderclap.ui.components.TcTint
+import com.fearmikey.thunderclap.ui.theme.Condensed
+import com.fearmikey.thunderclap.ui.theme.Digits
+import com.fearmikey.thunderclap.ui.theme.Tc
+
+@Composable
+fun TimerScreen(
+    vm: TimerViewModel,
+    onOpenDrill: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onReview: (String) -> Unit,
+) {
+    val snap by vm.snapshot.collectAsStateWithLifecycle()
+    val drill by vm.drill.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val session by vm.currentSession.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val resources = LocalResources.current
+
+    // Keep the screen on while a string (or the auto-repeat rest) is running.
+    val view = LocalView.current
+    DisposableEffect(snap.active) {
+        view.keepScreenOn = snap.active
+        onDispose { view.keepScreenOn = false }
+    }
+    LaunchedEffect(snap.micFailed) {
+        if (snap.micFailed) Toast.makeText(context, resources.getString(R.string.mic_failed), Toast.LENGTH_LONG).show()
+    }
+
+    var showRationale by rememberSaveable { mutableStateOf(false) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) vm.start()
+        else Toast.makeText(context, resources.getString(R.string.mic_denied), Toast.LENGTH_LONG).show()
+    }
+    val start = { if (vm.needsMicPermission()) showRationale = true else vm.start() }
+    if (showRationale) {
+        AlertDialog(
+            onDismissRequest = { showRationale = false },
+            icon = { Icon(Icons.Rounded.Mic, null) },
+            title = { Text(stringResource(R.string.mic_rationale_title)) },
+            text = { Text(stringResource(R.string.mic_rationale_body)) },
+            confirmButton = {
+                TextButton({ showRationale = false; permission.launch(Manifest.permission.RECORD_AUDIO) }) {
+                    Text(stringResource(R.string.mic_rationale_allow))
+                }
+            },
+            dismissButton = { TextButton({ showRationale = false }) { Text(stringResource(R.string.action_cancel)) } },
+            containerColor = Tc.Surface2,
+        )
+    }
+
+    val running = snap.timer.phase == Phase.DELAY || snap.timer.phase == Phase.RUNNING
+    val dry = drill.fireMode == FireMode.DRY
+    val presetName = presetLabel(settings.preset(drill.fireMode))
+
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        AppBar(
+            mode = drill.fireMode,
+            running = snap.active,
+            listening = snap.listening,
+            onMode = vm::setFireMode,
+            onHistory = onOpenHistory,
+        )
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                dry -> DryContent(drill, snap, session, settings.detection(FireMode.DRY).sensitivity, onOpenDrill, onOpenSettings)
+                running -> RunningContent(drill, snap, presetName, settings.detection(FireMode.LIVE).thresholdDbfs)
+                else -> ResultContent(drill, snap, session, onOpenDrill, onOpenSettings)
+            }
+        }
+        BottomActions(
+            dry = dry,
+            phase = snap.timer.phase,
+            onStart = start,
+            onStop = vm::stop,
+            onReset = vm::reset,
+            onEnd = vm::endSession,
+            onNextRep = { if (vm.needsMicPermission()) showRationale = true else vm.nextRep() },
+            onReview = { session?.let { onReview(it.id) } ?: onOpenHistory() },
+        )
+    }
+}
+
+@Composable
+fun presetLabel(p: DetectionPreset): String = stringResource(
+    when (p) {
+        DetectionPreset.OUTDOOR -> R.string.preset_outdoor
+        DetectionPreset.INDOOR -> R.string.preset_indoor
+        DetectionPreset.DRY_FIRE -> R.string.preset_dry_fire
+        DetectionPreset.CUSTOM -> R.string.preset_custom
+    }
+)
+
+@Composable
+private fun Brand(compact: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Rounded.Bolt, null, Modifier.size(24.dp), tint = Tc.Live)
+        Spacer(Modifier.width(if (compact) 4.dp else 6.dp))
+        Text(
+            stringResource(R.string.brand_title), maxLines = 1, softWrap = false,
+            style = TextStyle(
+                fontFamily = Condensed, fontWeight = FontWeight.Bold,
+                fontSize = if (compact) 17.sp else 21.sp, letterSpacing = if (compact) 0.8.sp else 1.7.sp,
+            ),
+            color = Tc.Ink,
+        )
+    }
+}
+
+@Composable
+private fun AppBar(mode: FireMode, running: Boolean, listening: Boolean, onMode: (FireMode) -> Unit, onHistory: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // The mockups are 412 dp wide; on narrower phones the brand and the mode switch get tighter.
+        val compact = maxWidth < 400.dp
+        Row(
+            Modifier.fillMaxWidth().height(56.dp).padding(start = if (compact) 14.dp else 20.dp, end = if (compact) 2.dp else 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
+        ) {
+            Brand(compact)
+            Spacer(Modifier.weight(1f))
+            if (running && mode == FireMode.LIVE) {
+                if (listening) Pill(stringResource(R.string.pill_listening), Tc.Live, TcTint.Live, icon = Icons.Rounded.Mic)
+                else Pill(stringResource(R.string.pill_par_only), Tc.Muted, Tc.Surface2)
+                Spacer(Modifier.width(8.dp))
+            } else {
+                ModeSeg(mode, enabled = !running, compact = compact, onMode = onMode)
+                IconButton(onClick = onHistory, enabled = !running) {
+                    Icon(Icons.Rounded.History, stringResource(R.string.cd_history), tint = if (running) Tc.Dim else Tc.Ink)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModeSeg(mode: FireMode, enabled: Boolean, compact: Boolean, onMode: (FireMode) -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier.clip(shape).background(Tc.Surface1).border(1.dp, Tc.Line, shape).padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        for (m in FireMode.entries) {
+            val on = m == mode
+            val bg = when { !on -> Color.Transparent; m == FireMode.LIVE -> Tc.Live; else -> Tc.Dry }
+            val fg = when { !on -> Tc.Muted; m == FireMode.LIVE -> Tc.OnLive; else -> Tc.OnDry }
+            Row(
+                Modifier.clip(RoundedCornerShape(9.dp)).background(bg)
+                    .clickable(enabled = enabled) { onMode(m) }
+                    .padding(horizontal = if (compact) 10.dp else 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                if (on && !compact) Icon(if (m == FireMode.LIVE) Icons.Rounded.LocalFireDepartment else Icons.Rounded.WaterDrop, null, Modifier.size(16.dp), tint = fg)
+                Text(
+                    stringResource(if (m == FireMode.LIVE) R.string.mode_live else R.string.mode_dry),
+                    style = TextStyle(fontFamily = Condensed, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 1.7.sp),
+                    color = fg,
+                )
+            }
+        }
+    }
+}
+
+/** "6 shots · Random 1.5–3.0 s · Par 2.00" with the par value emphasized. */
+@Composable
+fun drillSummary(d: Drill): androidx.compose.ui.text.AnnotatedString {
+    val parts = ArrayList<Pair<String, String?>>() // plain text, emphasized tail
+    // One-shot drills (draw to first shot) read better without "1 shot".
+    if (d.expectedShots > 1) parts += pluralStringResource(R.plurals.drill_shots, d.expectedShots, d.expectedShots) to null
+    parts += when (d.startMode) {
+        StartMode.INSTANT -> stringResource(R.string.drill_start_instant)
+        StartMode.FIXED -> stringResource(R.string.drill_start_fixed, Fmt.delay(d.fixedDelayMs))
+        StartMode.RANDOM -> Fmt.delayRange(d.randomMinMs, d.randomMaxMs).let { (a, b) -> stringResource(R.string.drill_start_random, a, b) }
+    } to null
+    val par = d.parTimesMs.lastOrNull()
+    if (par != null) {
+        val full = stringResource(R.string.drill_par, TimeFormat.seconds(par))
+        val v = TimeFormat.seconds(par)
+        parts += full.removeSuffix(v) to v
+    } else parts += stringResource(R.string.drill_no_par) to null
+    if (d.autoRepeat) parts += "" to stringResource(R.string.drill_auto_repeat)
+    val sep = stringResource(R.string.drill_sep)
+    return buildAnnotatedString {
+        parts.forEachIndexed { i, (plain, em) ->
+            if (i > 0) append(sep)
+            append(plain)
+            if (em != null) withStyle(SpanStyle(color = Tc.Ink)) { append(em) }
+        }
+    }
+}
+
+@Composable
+private fun DrillCard(d: Drill, onOpenDrill: () -> Unit, onOpenSettings: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    TcCard(Modifier.fillMaxWidth().clickable(onClick = onOpenDrill)) {
+        Row(Modifier.padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(d.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Tc.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(drillSummary(d), fontSize = 13.sp, color = Tc.Muted, modifier = Modifier.padding(top = 2.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.Tune, stringResource(R.string.cd_drill_menu), tint = Tc.Ink) }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Tc.Surface2) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.menu_drill_setup)) }, onClick = { menu = false; onOpenDrill() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.menu_beep_detection)) }, onClick = { menu = false; onOpenSettings() })
+                }
+            }
+        }
+    }
+}
+
+/** Big tabular seconds with a smaller unit, shrunk to fit the width. */
+@Composable
+private fun BigTime(text: String, maxSp: Int, unitSp: Int, modifier: Modifier = Modifier, color: Color = Tc.Ink) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        // Condensed digits are about 0.52 em wide; leave room for the unit.
+        val fit = ((maxWidth.value - unitSp * 0.9f) / (text.length * 0.53f)).toInt()
+        val size = minOf(maxSp, fit).coerceAtLeast(48)
+        val unit = (unitSp * size / maxSp).coerceAtLeast(18)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                text, color = color, maxLines = 1,
+                style = Digits.style(size).copy(lineHeight = (size * 0.9).sp, letterSpacing = (-0.01 * size).sp),
+            )
+            Text(
+                stringResource(R.string.unit_seconds), color = Tc.Muted, maxLines = 1,
+                modifier = Modifier.padding(start = 6.dp, bottom = (size * 0.1).dp),
+                style = Digits.style(unit, FontWeight.Medium),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ResultContent(d: Drill, snap: EngineSnapshot, current: Session?, onOpenDrill: () -> Unit, onOpenSettings: () -> Unit) {
+    // Only the session of the selected drill and fire mode belongs on this screen.
+    val session = current?.takeIf { it.drillId == d.id && it.fireMode == d.fireMode }
+    val rec = session?.strings?.lastOrNull()
+    val str = rec?.string ?: ShotString(emptyList(), d.parTimesMs)
+    val number = session?.strings?.size ?: 0
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        DrillCard(d, onOpenDrill, onOpenSettings)
+        Row(Modifier.fillMaxWidth().padding(top = 18.dp, start = 4.dp, end = 4.dp).height(32.dp), verticalAlignment = Alignment.CenterVertically) {
+            SectionLabel(if (rec != null) stringResource(R.string.hero_total_string, number) else stringResource(R.string.hero_ready), Modifier.weight(1f))
+            val delta = str.parDeltaMs
+            if (delta != null) {
+                when {
+                    delta < 0 -> Pill(stringResource(R.string.pill_under_par, TimeFormat.seconds(-delta)), Tc.Good, TcTint.Good, icon = Icons.Rounded.CheckCircle)
+                    delta == 0L -> Pill(stringResource(R.string.pill_on_par), Tc.Good, TcTint.Good, icon = Icons.Rounded.CheckCircle)
+                    else -> Pill(stringResource(R.string.pill_over_par, TimeFormat.seconds(delta)), Tc.Bad, TcTint.Bad, icon = Icons.Rounded.Cancel)
+                }
+            }
+        }
+        BigTime(TimeFormat.seconds(str.totalMs ?: 0), 150, 46, modifier = Modifier.padding(top = 4.dp))
+        if (snap.timer.phase == Phase.REST) {
+            val left = (((snap.timer.nextStartAtMs ?: 0) - snap.nowMs) / 1000 + 1).coerceAtLeast(0)
+            Text(stringResource(R.string.rest_next_in, left.toInt()), style = TcText.rowSub.copy(color = Tc.Live), modifier = Modifier.padding(start = 4.dp))
+        }
+        StatsRow(str)
+        StringTimeline(
+            shotsMs = str.shotsMs, parMs = str.parTimesMs.lastOrNull(), fillMs = str.totalMs ?: 0,
+            beepLabel = stringResource(R.string.tl_beep),
+            parLabel = str.parTimesMs.lastOrNull()?.let { stringResource(R.string.tl_par, TimeFormat.seconds(it)) },
+            firstShotLabel = str.firstShotMs?.let(TimeFormat::seconds),
+            modifier = Modifier.padding(top = 14.dp, bottom = 4.dp, start = 2.dp, end = 2.dp),
+        )
+        SplitsTable(str, rec == null)
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun StatsRow(str: ShotString) {
+    Column(Modifier.padding(top = 16.dp)) {
+        RowDivider()
+        Row(Modifier.height(IntrinsicSize.Min)) {
+            Stat(stringResource(R.string.stat_first_shot), str.firstShotMs, Tc.Live, Modifier.weight(1f), first = true)
+            Box(Modifier.width(1.dp).fillMaxHeight().background(Tc.Line))
+            Stat(stringResource(R.string.stat_best_split), str.bestSplitMs, Tc.Good, Modifier.weight(1f))
+            Box(Modifier.width(1.dp).fillMaxHeight().background(Tc.Line))
+            Stat(stringResource(R.string.stat_avg_split), str.avgSplitMs, Tc.Ink, Modifier.weight(1f))
+        }
+        RowDivider()
+    }
+}
+
+@Composable
+private fun Stat(label: String, ms: Long?, color: Color, modifier: Modifier, first: Boolean = false) {
+    Column(modifier.padding(start = if (first) 0.dp else 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp)) {
+        SectionLabel(label)
+        Text(
+            ms?.let(TimeFormat::seconds) ?: stringResource(R.string.stat_empty),
+            style = Digits.style(30), color = color, modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun SplitsTable(str: ShotString, empty: Boolean) {
+    Column(Modifier.padding(top = 8.dp)) {
+        Row(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 6.dp)) {
+            SectionLabel(stringResource(R.string.splits_col_num), Modifier.width(40.dp))
+            Spacer(Modifier.weight(1f))
+            SectionLabel(stringResource(R.string.splits_col_split), Modifier.width(74.dp), textAlignEnd = true)
+            SectionLabel(stringResource(R.string.splits_col_time), Modifier.width(64.dp), textAlignEnd = true)
+        }
+        if (str.shotsMs.isEmpty()) {
+            RowDivider()
+            Text(
+                stringResource(if (empty) R.string.result_hint_first else R.string.result_no_shots),
+                style = TcText.rowSub, modifier = Modifier.padding(vertical = 14.dp, horizontal = 4.dp),
+            )
+            return
+        }
+        val splits = str.splitsMs
+        val maxSplit = splits.maxOrNull()?.coerceAtLeast(1) ?: 1
+        val best = str.bestSplitIndex
+        splits.forEachIndexed { i, s ->
+            RowDivider()
+            Row(Modifier.height(37.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${i + 1}", Modifier.width(40.dp), fontFamily = Condensed, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = Tc.Muted)
+                val barColor = when (i) { 0 -> Tc.Live; best -> Tc.Good; else -> Tc.Ink.copy(alpha = 0.85f) }
+                Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(Tc.Surface3)) {
+                    Box(Modifier.fillMaxWidth(s.toFloat() / maxSplit).height(6.dp).clip(RoundedCornerShape(3.dp)).background(barColor))
+                }
+                Text(
+                    TimeFormat.seconds(s), Modifier.width(74.dp), textAlign = TextAlign.End,
+                    style = Digits.style(21), color = when (i) { 0 -> Tc.Live; best -> Tc.Good; else -> Tc.Ink },
+                )
+                Text(
+                    TimeFormat.seconds(str.shotsMs[i]), Modifier.width(64.dp), textAlign = TextAlign.End,
+                    style = Digits.style(18, FontWeight.Medium), color = Tc.Muted,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RunningContent(d: Drill, snap: EngineSnapshot, presetName: String, thresholdDbfs: Double) {
+    val t = snap.timer
+    val str = ShotString(t.shotsMs, d.parTimesMs)
+    val delay = t.phase == Phase.DELAY
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Row(Modifier.padding(top = 10.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(22.dp).clip(CircleShape).background(Tc.Live.copy(alpha = 0.18f)))
+                Box(Modifier.size(10.dp).clip(CircleShape).background(if (delay) Tc.Dim else Tc.Live))
+            }
+            Spacer(Modifier.width(6.dp))
+            SectionLabel(
+                if (delay) stringResource(R.string.run_stand_by)
+                else stringResource(R.string.run_head, d.name.uppercase(), t.stringNumber),
+                color = Tc.Ink,
+            )
+        }
+        BigTime(TimeFormat.seconds(snap.elapsedMs), 196, 58, color = if (delay) Tc.Dim else Tc.Ink, modifier = Modifier.padding(top = 22.dp))
+        StringTimeline(
+            shotsMs = t.shotsMs, parMs = d.parTimesMs.lastOrNull(), fillMs = snap.elapsedMs,
+            beepLabel = stringResource(R.string.tl_beep),
+            parLabel = d.parTimesMs.lastOrNull()?.let { stringResource(R.string.tl_par, TimeFormat.seconds(it)) },
+            modifier = Modifier.padding(top = 18.dp, start = 2.dp, end = 2.dp),
+        )
+        Row(Modifier.fillMaxWidth().padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TcCard(Modifier.weight(1f)) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    SectionLabel(stringResource(R.string.kv_shots))
+                    Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 4.dp)) {
+                        Text("${t.shotsMs.size}", style = Digits.style(58).copy(lineHeight = 56.sp), color = Tc.Ink)
+                        if (d.expectedShots > 0) {
+                            Text(
+                                stringResource(R.string.kv_shots_of, d.expectedShots), style = Digits.style(28, FontWeight.Medium),
+                                color = Tc.Muted, modifier = Modifier.padding(bottom = 6.dp, start = 4.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            TcCard(Modifier.weight(1f)) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    SectionLabel(stringResource(R.string.kv_last_split))
+                    Text(
+                        str.splitsMs.lastOrNull()?.let(TimeFormat::seconds) ?: stringResource(R.string.stat_empty),
+                        style = Digits.style(58).copy(lineHeight = 56.sp), color = Tc.Ink, modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+        }
+        if (snap.listening) {
+            TcCard(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SectionLabel(stringResource(R.string.input_level), Modifier.weight(1f))
+                        Pill(stringResource(R.string.preset_mode_pill, presetName.uppercase(), stringResource(R.string.mode_live)), Tc.Live, TcTint.Live)
+                    }
+                    MeterBars(
+                        snap.bars, meterLevel(thresholdDbfs), Modifier.padding(top = 10.dp).height(64.dp),
+                        thresholdLabel = stringResource(R.string.threshold),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        val silence = (TimerConfig().silenceTimeoutMs / 1000).toInt()
+        Text(
+            when {
+                !d.listens -> stringResource(R.string.stops_after_par)
+                d.expectedShots > 0 -> pluralStringResource(R.plurals.stops_after_shots_or_silence, d.expectedShots, d.expectedShots, silence)
+                else -> stringResource(R.string.stops_after_silence, silence)
+            },
+            style = TcText.rowSub.copy(fontSize = 14.sp), textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun DryContent(d: Drill, snap: EngineSnapshot, session: Session?, sensitivity: Int, onOpenDrill: () -> Unit, onOpenSettings: () -> Unit) {
+    val t = snap.timer
+    val active = t.phase == Phase.DELAY || t.phase == Phase.RUNNING
+    val reps = session?.takeIf { it.drillId == d.id && it.fireMode == d.fireMode }?.strings.orEmpty()
+    val rep = if (active) t.stringNumber else reps.size
+    val par = d.parTimesMs.lastOrNull()
+    val shown = when (t.phase) {
+        Phase.RUNNING -> snap.elapsedMs
+        Phase.DELAY -> 0L
+        else -> reps.lastOrNull()?.string?.totalMs ?: 0L
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        DrillCard(d, onOpenDrill, onOpenSettings)
+        Row(Modifier.fillMaxWidth().padding(top = 16.dp, start = 4.dp).height(32.dp), verticalAlignment = Alignment.CenterVertically) {
+            SectionLabel(stringResource(R.string.rep_n, rep.coerceAtLeast(1)), Modifier.weight(1f), color = Tc.Ink)
+            if (d.clickDetection) {
+                val level = stringResource(
+                    when { sensitivity >= 8 -> R.string.level_high; sensitivity >= 5 -> R.string.level_medium; else -> R.string.level_low }
+                )
+                Pill(stringResource(R.string.click_detect_level, level), Tc.Dry, TcTint.Dry, icon = Icons.Rounded.Hearing)
+            } else {
+                Pill(stringResource(R.string.pill_par_only), Tc.Dry, TcTint.Dry)
+            }
+        }
+        Box(Modifier.padding(top = 18.dp).size(300.dp).align(Alignment.CenterHorizontally), contentAlignment = Alignment.Center) {
+            val progress = if (par != null && par > 0) (shown.toFloat() / par).coerceIn(0f, 1f) else if (shown > 0) 1f else 0f
+            Canvas(Modifier.fillMaxSize()) {
+                val stroke = 14.dp.toPx()
+                val inset = stroke / 2 + 6.dp.toPx()
+                val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
+                drawArc(Tc.Surface3, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
+                drawArc(Tc.Dry, -90f, 360f * progress, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+                val r = arcSize.width / 2
+                drawCircle(Tc.Ink, 6.dp.toPx(), Offset(size.width / 2, inset))
+                drawCircle(Tc.Dry, 3.dp.toPx(), Offset(size.width / 2, inset))
+                if (r <= 0) return@Canvas
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                SectionLabel(stringResource(R.string.elapsed))
+                Text(TimeFormat.seconds(shown), style = Digits.style(104).copy(lineHeight = 96.sp), color = if (t.phase == Phase.DELAY) Tc.Dim else Tc.Ink)
+                SectionLabel(
+                    if (par != null) stringResource(R.string.par_beep_at, TimeFormat.seconds(par)) else stringResource(R.string.no_par_set),
+                    color = Tc.Dry,
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 24.dp, start = 4.dp, end = 4.dp, bottom = 6.dp)) {
+            SectionLabel(stringResource(R.string.reps_col_rep), Modifier.weight(1f))
+            SectionLabel(stringResource(R.string.reps_col_click), Modifier.padding(end = 36.dp))
+        }
+        reps.withIndex().reversed().forEach { (i, r) ->
+            RowDivider()
+            val total = r.string.totalMs
+            Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${i + 1}", Modifier.width(62.dp), fontFamily = Condensed, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Tc.Ink)
+                Text(stringResource(R.string.reps_delay, Fmt.oneDecimal(r.delayMs)), Modifier.weight(1f), fontSize = 14.sp, color = Tc.Muted)
+                Text(
+                    total?.let(TimeFormat::seconds) ?: stringResource(R.string.stat_empty),
+                    style = Digits.style(22), color = Tc.Ink, textAlign = TextAlign.End, modifier = Modifier.width(70.dp),
+                )
+                Box(Modifier.width(36.dp), contentAlignment = Alignment.CenterEnd) {
+                    val under = r.string.underPar
+                    if (under == true) Icon(Icons.Rounded.CheckCircle, stringResource(R.string.cd_under_par), tint = Tc.Good, modifier = Modifier.size(22.dp))
+                    else if (under == false) Icon(Icons.Rounded.Cancel, stringResource(R.string.cd_over_par), tint = Tc.Bad, modifier = Modifier.size(22.dp))
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun BottomActions(
+    dry: Boolean,
+    phase: Phase,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    onReset: () -> Unit,
+    onEnd: () -> Unit,
+    onNextRep: () -> Unit,
+    onReview: () -> Unit,
+) {
+    val active = phase == Phase.DELAY || phase == Phase.RUNNING || phase == Phase.REST
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        when {
+            dry && active -> {
+                RoundAction(Icons.Rounded.Pause, stringResource(R.string.action_pause), onStop)
+                GoButton(stringResource(R.string.action_next_rep), Icons.Rounded.SkipNext, GoStyle.DRY, onNextRep, Modifier.weight(1f))
+                RoundAction(Icons.Rounded.StopCircle, stringResource(R.string.action_end), onEnd)
+            }
+            active -> GoButton(stringResource(R.string.action_stop), Icons.Rounded.Stop, GoStyle.STOP, onStop, Modifier.weight(1f))
+            else -> {
+                RoundAction(Icons.Rounded.RestartAlt, stringResource(R.string.action_reset), onReset)
+                GoButton(stringResource(R.string.action_start), Icons.Rounded.PlayArrow, if (dry) GoStyle.DRY else GoStyle.LIVE, onStart, Modifier.weight(1f))
+                RoundAction(Icons.Rounded.GraphicEq, stringResource(R.string.action_review), onReview)
+            }
+        }
+    }
+}

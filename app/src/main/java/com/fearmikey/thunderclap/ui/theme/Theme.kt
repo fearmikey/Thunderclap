@@ -1,12 +1,13 @@
 package com.fearmikey.thunderclap.ui.theme
 
-import android.graphics.Typeface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.DeviceFontFamilyName
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -34,7 +35,11 @@ object Tc {
  * Numbers and labels use the system condensed sans (Roboto Condensed on stock Android), so no font
  * files ship in the APK. Use with FontFeature "tnum" for timer digits (see [Digits]).
  */
-val Condensed: FontFamily = FontFamily(Typeface.create("sans-serif-condensed", Typeface.NORMAL))
+val Condensed: FontFamily = FontFamily(
+    listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map {
+        Font(DeviceFontFamilyName("sans-serif-condensed"), it)
+    }
+)
 
 object Digits {
     fun style(sizeSp: Int, weight: FontWeight = FontWeight.SemiBold) =
