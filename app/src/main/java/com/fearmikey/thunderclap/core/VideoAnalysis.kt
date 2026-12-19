@@ -19,25 +19,34 @@ object VideoAnalysis {
 
     fun beepCandidates(audio: VideoAudio): List<BeepCandidate> = BeepDetector.find(audio.samples, audio.sampleRate)
 
-    /** Markers for the string that starts at [beep]: shots up to the next candidate or the end. */
+    /**
+     * Markers for the string that starts at [beep]: shots found by [VideoShotDetector] up to the next
+     * beep candidate or the end of the clip, cut where the string ends
+     * ([VideoShotDetector.stringLength]: walking to the targets, talking and taping make noise later).
+     */
     fun markersFromBeep(
         audio: VideoAudio,
         beep: BeepCandidate,
         candidates: List<BeepCandidate>,
         detection: DetectionConfig,
-        maxBelowLoudestDb: Double = 18.0,
+        config: VideoDetectionConfig = VideoDetectionConfig.forPreset(presetOf(detection)),
+        env: VideoShotDetector.Envelope? = null,
     ): VideoMarkers {
         val sr = audio.sampleRate
         val nextBeep = candidates.firstOrNull { it.startSample > beep.endSample }?.startSample ?: Long.MAX_VALUE
-        val onsets = ShotDetector.detectAll(audio.samples, sr, detection, fromSample = beep.endSample)
-            .filter { it.sample < nextBeep }
-        // Judge loudness on the burst, not on the onset's first millisecond: lossy audio (AAC in
-        // phone videos) smears the attack, so a full-power shot can start as quietly as a distant one.
-        val loudness = onsets.map { burstPeakDbfs(audio.samples, it.sample, sr) }
-        val loudest = loudness.maxOrNull()
-        val kept = onsets.filterIndexed { i, _ -> loudest == null || loudness[i] >= loudest - maxBelowLoudestDb }
+        val from = beep.endSample + config.afterBeepMs.toLong() * sr / 1000
+        val shots = VideoShotDetector.detect(
+            audio.samples, sr, config, fromSample = from, toSample = nextBeep,
+            env = env ?: VideoShotDetector.envelope(audio.samples, sr),
+        )
+        val kept = shots.take(VideoShotDetector.stringLength(shots, sr, config))
         return VideoMarkers(audio.msOf(beep.startSample), kept.map { audio.msOf(it.sample) })
     }
+
+    /** The detection preset a [DetectionConfig] came from (Indoor has the longer echo hold-off). */
+    fun presetOf(detection: DetectionConfig): DetectionPreset =
+        if (detection.echoMs >= DetectionConfig.preset(DetectionPreset.INDOOR).echoMs) DetectionPreset.INDOOR
+        else DetectionPreset.OUTDOOR
 
     /** Peak level of the first [BURST_MS] after an onset. */
     fun burstPeakDbfs(samples: FloatArray, onset: Long, sampleRate: Int): Double {
