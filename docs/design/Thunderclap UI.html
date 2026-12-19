@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Thunderclap — Shot Timer UI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&display=block" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,500,0..1,0&display=block" rel="stylesheet">
+<style>
+:root{
+  --bg:#0C0D0F; --s1:#15171A; --s2:#1D2024; --s3:#262A2F; --line:#2B3036;
+  --ink:#F3F1EC; --mut:#8E939A; --dim:#5D6268;
+  --acc:#FF6A1A; --acc2:#FF8A45; --accbg:rgba(255,106,26,.12);
+  --dry:#35C8E0; --drybg:rgba(53,200,224,.12);
+  --good:#58D27A; --goodbg:rgba(88,210,122,.12);
+  --bad:#FF5148; --badbg:rgba(255,81,72,.12);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#050506;font-family:Barlow,sans-serif;color:var(--ink);padding:40px;display:flex;gap:40px;flex-wrap:wrap}
+.ms{font-family:'Material Symbols Rounded';font-weight:500;font-size:24px;line-height:1;font-variation-settings:'FILL' 0;user-select:none}
+.ms.f{font-variation-settings:'FILL' 1}
+.num{font-family:'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.lbl{font-family:'Barlow Condensed';font-weight:600;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--mut)}
+
+.phone{width:412px;height:915px;background:var(--bg);position:relative;overflow:hidden;display:flex;flex-direction:column}
+.status{height:32px;display:flex;align-items:center;justify-content:space-between;padding:0 22px 0 26px;font-size:13px;font-weight:600;color:var(--ink);flex:none}
+.status .r{display:flex;gap:6px;align-items:center}
+.status .ms{font-size:16px}
+.navbar{height:22px;flex:none;display:flex;justify-content:center;align-items:center}
+.navbar i{width:108px;height:4px;border-radius:2px;background:#9a9a9a;opacity:.7}
+
+.appbar{height:56px;flex:none;display:flex;align-items:center;padding:0 12px 0 20px;gap:8px}
+.brand{display:flex;align-items:center;gap:6px;font-family:'Barlow Condensed';font-weight:700;font-size:21px;letter-spacing:.08em;white-space:nowrap}
+.brand svg{width:22px;height:22px}
+.sp{flex:1}
+.iconbtn{width:44px;height:44px;border-radius:22px;display:grid;place-items:center;color:var(--ink)}
+.seg{display:flex;background:var(--s1);border:1px solid var(--line);border-radius:12px;padding:3px;gap:2px}
+.seg b{font-family:'Barlow Condensed';font-weight:700;font-size:14px;letter-spacing:.12em;padding:7px 12px;border-radius:9px;color:var(--mut);display:flex;align-items:center;gap:5px}
+.seg b.on{background:var(--acc);color:#140800}
+.seg.dry b.on{background:var(--dry);color:#021216}
+.seg b .ms{font-size:16px}
+
+.content{flex:1;padding:0 16px;display:flex;flex-direction:column;min-height:0}
+.card{background:var(--s1);border:1px solid var(--line);border-radius:18px}
+
+/* drill card */
+.drill{display:flex;align-items:center;padding:12px 10px 12px 16px;gap:12px}
+.drill .t{font-weight:600;font-size:17px}
+.drill .m{font-size:13px;color:var(--mut);margin-top:2px}
+.drill .m em{font-style:normal;color:var(--ink)}
+
+/* hero */
+.hero{padding:18px 4px 6px}
+.hero .top{display:flex;align-items:center;justify-content:space-between}
+.pill{font-family:'Barlow Condensed';font-weight:700;font-size:13px;letter-spacing:.08em;padding:5px 10px;border-radius:8px;display:inline-flex;gap:5px;align-items:center}
+.pill .ms{font-size:16px}
+.pill.good{background:var(--goodbg);color:var(--good)}
+.pill.bad{background:var(--badbg);color:var(--bad)}
+.pill.acc{background:var(--accbg);color:var(--acc)}
+.pill.dry{background:var(--drybg);color:var(--dry)}
+.big{font-weight:600;font-size:150px;line-height:.86;margin-top:8px;letter-spacing:-.01em}
+.big small{font-size:46px;color:var(--mut);font-weight:500;margin-left:6px;letter-spacing:0}
+
+.stats{display:grid;grid-template-columns:repeat(3,1fr);margin-top:16px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.stats>div{padding:10px 4px 10px 0}
+.stats>div+div{padding-left:14px;border-left:1px solid var(--line)}
+.stats .v{font-size:30px;font-weight:600;line-height:1.05;margin-top:2px}
+
+/* timeline */
+.tl{position:relative;height:46px;margin:14px 2px 4px}
+.tl .rail{position:absolute;left:0;right:0;top:18px;height:4px;border-radius:2px;background:var(--s3)}
+.tl .fill{position:absolute;left:0;top:18px;height:4px;border-radius:2px;background:linear-gradient(90deg,var(--acc),var(--acc2))}
+.tl .tick{position:absolute;top:11px;width:3px;height:18px;border-radius:2px;background:var(--ink);transform:translateX(-50%)}
+.tl .par{position:absolute;top:4px;height:32px;width:2px;background:var(--good);transform:translateX(-50%)}
+.tl .par span{position:absolute;top:-2px;left:6px;font-family:'Barlow Condensed';font-weight:700;font-size:12px;color:var(--good);letter-spacing:.08em;white-space:nowrap}
+.tl .ax{position:absolute;top:32px;font-size:11px;color:var(--dim);font-family:'Barlow Condensed';font-weight:600}
+
+/* splits */
+.splits{margin-top:8px}
+.splits .h,.splits .r{display:grid;grid-template-columns:40px 1fr 64px 64px;align-items:center;column-gap:10px}
+.splits .h{padding:0 4px 6px}
+.splits .h span:nth-child(n+3){text-align:right}
+.splits .r{height:37px;padding:0 4px;border-top:1px solid var(--line)}
+.splits .r .n{font-family:'Barlow Condensed';font-weight:600;color:var(--mut);font-size:16px}
+.splits .r .bar{height:6px;border-radius:3px;background:var(--s3);position:relative;overflow:hidden}
+.splits .r .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--ink);opacity:.85}
+.splits .r .bar i.best{background:var(--good);opacity:1}
+.splits .r .bar i.first{background:var(--acc);opacity:1}
+.splits .r .v{text-align:right;font-size:21px;font-weight:600}
+.splits .r .c{text-align:right;font-size:18px;color:var(--mut);font-weight:500}
+
+/* bottom actions */
+.actions{flex:none;display:flex;align-items:center;gap:14px;padding:12px 20px 14px}
+.round{width:60px;height:60px;border-radius:30px;background:var(--s2);border:1px solid var(--line);display:grid;place-items:center;flex:none}
+.go{flex:1;height:76px;border-radius:38px;background:var(--acc);color:#160900;display:flex;align-items:center;justify-content:center;gap:10px;font-family:'Barlow Condensed';font-weight:700;font-size:26px;letter-spacing:.18em;box-shadow:0 10px 30px -10px rgba(255,106,26,.55)}
+.go .ms{font-size:32px}
+.go.stop{background:transparent;color:var(--ink);border:2px solid var(--ink);box-shadow:none}
+.go.dry{background:var(--dry);color:#021216;box-shadow:0 10px 30px -10px rgba(53,200,224,.5)}
+.cap{display:block;text-align:center;font-size:11px;color:var(--mut);margin-top:4px;font-weight:600;letter-spacing:.04em}
+
+/* running */
+.runhead{display:flex;align-items:center;gap:8px;padding:10px 4px 0}
+.dot{width:10px;height:10px;border-radius:5px;background:var(--acc);box-shadow:0 0 0 6px rgba(255,106,26,.18)}
+.runbig{font-size:196px;font-weight:600;line-height:.85;margin:22px 0 0 -4px;color:var(--ink)}
+.runbig small{font-size:58px;color:var(--mut);font-weight:500}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:22px}
+.kv .card{padding:14px 16px}
+.kv .v{font-size:58px;font-weight:600;line-height:.95;margin-top:4px}
+.meter{padding:14px 16px;margin-top:12px}
+.meter .bars{display:flex;align-items:flex-end;gap:3px;height:64px;margin-top:10px;position:relative}
+.meter .bars i{flex:1;background:var(--s3);border-radius:2px}
+.meter .bars i.hot{background:var(--acc)}
+.meter .thr{position:absolute;left:0;right:0;border-top:2px dashed var(--ink);opacity:.8}
+.meter .thr span{position:absolute;right:0;top:-20px;font-family:'Barlow Condensed';font-weight:700;font-size:12px;letter-spacing:.08em;background:var(--bg);padding:0 4px}
+
+/* dry ring */
+.ringwrap{position:relative;width:300px;height:300px;margin:18px auto 0}
+.ringwrap svg{position:absolute;inset:0}
+.ringwrap .in{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ringwrap .in .t{font-size:104px;font-weight:600;line-height:.9}
+.reps .r{display:grid;grid-template-columns:62px 1fr 70px 30px;align-items:center;height:40px;border-top:1px solid var(--line);padding:0 4px}
+.reps .r .t{font-size:22px;font-weight:600;text-align:right}
+.reps .r .d{font-size:14px;color:var(--mut)}
+
+/* settings */
+.sh{display:flex;align-items:center;gap:6px;padding:0 4px;margin:18px 0 8px}
+.row{padding:14px 16px;display:flex;align-items:center;gap:12px}
+.row+.row{border-top:1px solid var(--line)}
+.row .k{font-size:16px;font-weight:500}
+.row .s{font-size:13px;color:var(--mut);margin-top:1px}
+.row .val{font-family:'Barlow Condensed';font-weight:600;font-size:22px;font-variant-numeric:tabular-nums}
+.row.col{flex-direction:column;align-items:stretch}
+.row.col .hd{display:flex;align-items:baseline;justify-content:space-between}
+.slider{position:relative;height:28px;margin-top:8px}
+.slider .rl{position:absolute;left:0;right:0;top:12px;height:4px;border-radius:2px;background:var(--s3)}
+.slider .fl{position:absolute;top:12px;height:4px;border-radius:2px;background:var(--acc)}
+.slider .th{position:absolute;top:4px;width:20px;height:20px;border-radius:10px;background:var(--ink);transform:translateX(-50%);box-shadow:0 0 0 5px rgba(255,106,26,.22)}
+.slider .tk{position:absolute;top:30px;font-size:11px;color:var(--dim);font-family:'Barlow Condensed';font-weight:600;transform:translateX(-50%);white-space:nowrap}
+.toggle{width:46px;height:28px;border-radius:14px;background:var(--s3);position:relative;flex:none}
+.toggle::after{content:'';position:absolute;top:4px;left:4px;width:20px;height:20px;border-radius:10px;background:var(--mut)}
+.toggle.on{background:var(--acc)}
+.toggle.on::after{left:22px;background:#160900}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{white-space:nowrap;font-size:14px;font-weight:600;padding:8px 12px;border-radius:10px;border:1px solid var(--line);color:var(--ink);display:inline-flex;gap:6px;align-items:center;background:var(--s1)}
+.chip.on{background:var(--accbg);border-color:rgba(255,106,26,.6);color:var(--acc)}
+.chip .ms{font-size:17px}
+.segw{display:grid;grid-template-columns:repeat(3,1fr);background:var(--s2);border-radius:12px;padding:3px;margin-top:10px}
+.segw b{text-align:center;font-weight:600;font-size:14px;padding:9px 0;border-radius:9px;color:var(--mut)}
+.segw b.on{background:var(--ink);color:var(--bg)}
+.parrow{display:flex;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid var(--line)}
+.parrow .badge{width:30px;height:30px;border-radius:9px;background:var(--goodbg);color:var(--good);display:grid;place-items:center;font-family:'Barlow Condensed';font-weight:700;font-size:15px}
+.btn2{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:15px;padding:11px 16px;border-radius:12px;background:var(--s2);border:1px solid var(--line)}
+.btn2.acc{background:var(--acc);color:#160900;border-color:var(--acc)}
+.topbar2{height:56px;display:flex;align-items:center;gap:6px;padding:0 12px 0 6px;flex:none}
+.topbar2 h1{font-size:20px;font-weight:600}
+.scroll{flex:1;overflow:hidden;padding:0 16px}
+
+/* review */
+.wave{height:120px;position:relative;margin:14px 0 4px}
+.wave canvas{width:100%;height:100%}
+.mk{position:absolute;top:-2px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center}
+.mk b{font-family:'Barlow Condensed';font-weight:700;font-size:12px;width:20px;height:20px;border-radius:10px;background:var(--acc);color:#160900;display:grid;place-items:center}
+.mk i{width:2px;height:104px;background:var(--acc);opacity:.55}
+.mk.x{top:auto;bottom:-2px;flex-direction:column-reverse}.mk.x i{height:30px}.mk.x b{background:var(--s3);color:var(--mut);border:1px dashed var(--mut)}
+.mk.x i{background:var(--mut);opacity:.5}
+.strs .r{display:grid;grid-template-columns:34px 1fr 62px 62px 70px;align-items:center;height:46px;border-top:1px solid var(--line);padding:0 4px;column-gap:6px}
+.strs .r .n{font-family:'Barlow Condensed';color:var(--mut);font-weight:600;font-size:16px}
+.strs .r .t{font-size:24px;font-weight:600}
+.strs .r .x{font-size:17px;color:var(--mut);text-align:right}
+.strs .r.sel{background:var(--s1);border-radius:12px;border-top-color:transparent}
+.strs .r.sel + .r{border-top-color:transparent}
+
+#s5 .row{padding:10px 16px}#s5 .sh{margin:10px 0 6px}#s5 #bars5{height:44px!important}
+
+/* video analysis */
+.vid{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;container-type:inline-size;background:#000;flex:none}
+.vid svg.scene{position:absolute;inset:0;width:100%;height:100%;filter:saturate(.85) contrast(1.05)}
+.vid .vig{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 45%,transparent 55%,rgba(0,0,0,.45))}
+.hud{position:absolute;inset:0;font-family:'Barlow Condensed';color:#fff}
+.hud .tp{position:absolute;left:3cqw;top:4cqw;background:rgba(10,11,13,.74);border-radius:1.4cqw;padding:1.2cqw 2cqw 1.4cqw}
+.hud .tp .brandx{display:flex;align-items:center;gap:.6cqw;font-weight:700;font-size:1.5cqw;letter-spacing:.14em;color:#c9c6bf}
+.hud .tp .brandx svg{width:1.8cqw;height:1.8cqw}
+.hud .tp .t{font-weight:600;font-size:8.5cqw;line-height:.9;font-variant-numeric:tabular-nums;margin-top:.4cqw}
+.hud .tp .sh2{font-weight:700;font-size:1.9cqw;letter-spacing:.1em;color:#FF6A1A;margin-top:.5cqw}
+.hud .tp .pb{display:inline-block;font-weight:700;font-size:1.7cqw;letter-spacing:.08em;color:#58D27A;background:rgba(88,210,122,.16);border-radius:.6cqw;padding:.3cqw .8cqw;margin-top:.7cqw}
+.hud .sl{position:absolute;right:3cqw;top:4cqw;background:rgba(10,11,13,.74);border-radius:1.4cqw;padding:.9cqw .9cqw;min-width:15cqw}
+.hud .sl div{display:flex;justify-content:space-between;gap:2cqw;font-weight:600;font-size:2.5cqw;line-height:1;padding:.6cqw 1cqw;border-radius:.7cqw;font-variant-numeric:tabular-nums}
+.hud .sl div span:first-child{color:#8E939A}
+.hud .sl div.cur{background:#FF6A1A;color:#160900}
+.hud .sl div.cur span:first-child{color:#160900;opacity:.7}
+.hud .bt{position:absolute;left:3cqw;right:3cqw;bottom:4cqw;height:3cqw;background:rgba(10,11,13,.6);border-radius:1.5cqw}
+.hud .bt .r{position:absolute;left:1.5cqw;right:1.5cqw;top:1.3cqw;height:.45cqw;background:rgba(255,255,255,.25);border-radius:.3cqw}
+.hud .bt .f{position:absolute;left:0;top:0;bottom:0;background:#FF6A1A;border-radius:.3cqw}
+.hud .bt .k{position:absolute;top:-.6cqw;width:.45cqw;height:1.6cqw;background:#fff;border-radius:.2cqw;transform:translateX(-50%)}
+.hud .bt .p{position:absolute;top:-1cqw;width:.35cqw;height:2.4cqw;background:#58D27A;transform:translateX(-50%)}
+.vctl{position:absolute;left:0;right:0;bottom:0;height:34px;display:flex;align-items:center;gap:8px;padding:0 10px;background:linear-gradient(transparent,rgba(0,0,0,.7));font-size:12px;font-weight:600}
+.vctl .ms{font-size:22px}
+.dstat{display:flex;align-items:center;gap:12px;padding:12px 14px}
+.dstat .ic{width:36px;height:36px;border-radius:12px;background:var(--goodbg);color:var(--good);display:grid;place-items:center;flex:none}
+.vwave{position:relative;height:96px;margin:8px 0 4px}
+.vwave canvas{width:100%;height:100%}
+.vm{position:absolute;top:0;bottom:0;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center}
+.vm b{font-family:'Barlow Condensed';font-weight:700;font-size:11px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--acc);color:#160900;display:grid;place-items:center}
+.vm i{flex:1;width:2px;background:var(--acc);opacity:.6}
+.vm.beep b{background:var(--ink);color:var(--bg);letter-spacing:.08em;padding:0 6px}
+.vm.beep i{background:var(--ink);opacity:.8}
+.vm.ph i{background:#fff;opacity:1;width:2px}
+.vm.ph b{background:transparent}
+.schips{display:flex;gap:6px;overflow:hidden}
+.schip{flex:none;display:flex;flex-direction:column;align-items:center;padding:6px 10px;border-radius:10px;background:var(--s1);border:1px solid var(--line)}
+.schip .a{font-family:'Barlow Condensed';font-weight:700;font-size:11px;color:var(--mut);letter-spacing:.1em}
+.schip .b{font-family:'Barlow Condensed';font-weight:600;font-size:20px;font-variant-numeric:tabular-nums}
+.schip.cur{border-color:rgba(255,106,26,.7);background:var(--accbg)}
+.schip.cur .b{color:var(--acc)}
+.grid4{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:92px;height:56px;padding:5px;border-radius:10px;background:var(--s2);flex:none}
+.grid4 i{border-radius:5px;background:var(--s3)}
+.grid4 i.on{background:var(--acc)}
+.prog{height:6px;border-radius:3px;background:var(--s3);overflow:hidden;margin-top:10px}
+.prog i{display:block;height:100%;width:62%;background:var(--acc);border-radius:3px}
+.land{width:915px;height:412px;background:#000;position:relative;overflow:hidden}
+/* icon */
+#icon{width:512px;height:512px;background:transparent;display:grid;place-items:center}
+.board{display:flex;gap:28px}
+</style>
+</head>
+<body>
+
+<!-- ============ ICON ============ -->
+<div id="icon">
+<svg width="512" height="512" viewBox="0 0 108 108">
+  <defs>
+    <linearGradient id="bolt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FF9A55"/><stop offset="1" stop-color="#FF5A0A"/>
+    </linearGradient>
+    <radialGradient id="tile" cx=".5" cy=".35" r=".8">
+      <stop offset="0" stop-color="#1C1F23"/><stop offset="1" stop-color="#0A0B0D"/>
+    </radialGradient>
+  </defs>
+  <rect x="4" y="4" width="100" height="100" rx="24" fill="url(#tile)" stroke="#2B3036" stroke-width=".8"/>
+  <!-- stopwatch crown + button -->
+  <rect x="48" y="15" width="12" height="6" rx="2" fill="#F3F1EC"/>
+  <rect x="52" y="20" width="4" height="5" fill="#F3F1EC"/>
+  <rect x="76.5" y="24" width="6" height="9" rx="2" fill="#F3F1EC" transform="rotate(45 79.5 28.5)"/>
+  <!-- ring -->
+  <circle cx="54" cy="58" r="30" fill="none" stroke="#F3F1EC" stroke-width="6.5"/>
+  <!-- waveform baseline -->
+  <path d="M30 58 H43 M65 58 H78" stroke="#F3F1EC" stroke-opacity=".38" stroke-width="3" stroke-linecap="round"/>
+  <!-- bolt / impulse -->
+  <path d="M58.5 33 L42.5 61 H53 L48.5 83 L66 52.5 H55.5 L61.5 33 Z" fill="url(#bolt)" stroke="#0C0D0F" stroke-width="1.6" stroke-linejoin="round"/>
+</svg>
+</div>
+
+<!-- ============ S1 TIMER RESULT (LIVE) ============ -->
+<div class="phone" id="s1">
+  <div class="status"><span>9:41</span><span class="r"><span class="ms f">signal_cellular_alt</span><span class="ms f">wifi</span><span class="ms f">battery_5_bar</span></span></div>
+  <div class="appbar">
+    <div class="brand"><svg viewBox="0 0 24 24"><path d="M14 1.5 L5 13.5 H11 L9 22.5 L19 9.5 H13 L15.5 1.5Z" fill="#FF6A1A"/></svg>THUNDERCLAP</div>
+    <div class="sp"></div>
+    <div class="seg"><b class="on"><span class="ms f">local_fire_department</span>LIVE</b><b>DRY</b></div>
+    <div class="iconbtn"><span class="ms">history</span></div>
+  </div>
+  <div class="content">
+    <div class="card drill">
+      <div style="flex:1">
+        <div class="t">Bill Drill</div>
+        <div class="m"><em>6 shots</em> · Random 1.5–3.0 s · Par <em>2.00</em></div>
+      </div>
+      <div class="iconbtn"><span class="ms">tune</span></div>
+    </div>
+
+    <div class="hero">
+      <div class="top"><span class="lbl">Total · String 7</span><span class="pill good"><span class="ms f">check_circle</span>0.02 UNDER PAR</span></div>
+      <div class="big num">1.98<small>s</small></div>
+    </div>
+
+    <div class="stats">
+      <div><div class="lbl">First shot</div><div class="v num" style="color:var(--acc)">0.98</div></div>
+      <div><div class="lbl">Best split</div><div class="v num" style="color:var(--good)">0.18</div></div>
+      <div><div class="lbl">Avg split</div><div class="v num">0.20</div></div>
+    </div>
+
+    <div class="tl">
+      <div class="rail"></div>
+      <div class="fill" style="width:94.3%"></div>
+      <div class="tick" style="left:46.7%"></div><div class="tick" style="left:57.1%"></div><div class="tick" style="left:66.2%"></div><div class="tick" style="left:76.2%"></div><div class="tick" style="left:84.8%"></div><div class="tick" style="left:94.3%"></div>
+      <div class="par" style="left:95.2%"><span style="left:auto;right:6px">PAR 2.00</span></div>
+      <div class="ax" style="left:0">BEEP</div>
+      <div class="ax" style="left:46.7%;transform:translateX(-50%)">0.98</div>
+    </div>
+
+    <div class="splits">
+      <div class="h lbl"><span>#</span><span></span><span>Split</span><span>Time</span></div>
+      <div class="r"><span class="n">1</span><div class="bar"><i class="first" style="width:100%"></i></div><span class="v num" style="color:var(--acc)">0.98</span><span class="c num">0.98</span></div>
+      <div class="r"><span class="n">2</span><div class="bar"><i style="width:22.4%"></i></div><span class="v num">0.22</span><span class="c num">1.20</span></div>
+      <div class="r"><span class="n">3</span><div class="bar"><i style="width:19.4%"></i></div><span class="v num">0.19</span><span class="c num">1.39</span></div>
+      <div class="r"><span class="n">4</span><div class="bar"><i style="width:21.4%"></i></div><span class="v num">0.21</span><span class="c num">1.60</span></div>
+      <div class="r"><span class="n">5</span><div class="bar"><i class="best" style="width:18.4%"></i></div><span class="v num" style="color:var(--good)">0.18</span><span class="c num">1.78</span></div>
+      <div class="r"><span class="n">6</span><div class="bar"><i style="width:20.4%"></i></div><span class="v num">0.20</span><span class="c num">1.98</span></div>
+    </div>
+  </div>
+  <div class="actions">
+    <div><div class="round"><span class="ms">restart_alt</span></div><span class="cap">RESET</span></div>
+    <div class="go"><span class="ms f">play_arrow</span>START</div>
+    <div><div class="round"><span class="ms">graphic_eq</span></div><span class="cap">REVIEW</span></div>
+  </div>
+  <div class="navbar"><i></i></div>
+</div>
+
+<!-- ============ S2 RUNNING ============ -->
+<div class="phone" id="s2">
+  <div class="status"><span>9:42</span><span class="r"><span class="ms f">signal_cellular_alt</span><span class="ms f">wifi</span><span class="ms f">battery_5_bar</span></span></div>
+  <div class="appbar">
+    <div class="brand"><svg viewBox="0 0 24 24"><path d="M14 1.5 L5 13.5 H11 L9 22.5 L19 9.5 H13 L15.5 1.5Z" fill="#FF6A1A"/></svg>THUNDERCLAP</div>
+    <div class="sp"></div>
+    <span class="pill acc"><span class="ms f">mic</span>LISTENING</span>
+  </div>
+  <div class="content">
+    <div class="runhead"><span class="dot"></span><span class="lbl" style="color:var(--ink)">Bill Drill · String 8</span></div>
+    <div class="runbig num">1.43<small>s</small></div>
+    <div class="tl" style="margin-top:18px">
+      <div class="rail"></div>
+      <div class="fill" style="width:68%"></div>
+      <div class="tick" style="left:48.5%"></div><div class="tick" style="left:58.5%"></div><div class="tick" style="left:68%"></div>
+      <div class="par" style="left:95.2%"><span style="left:auto;right:6px">PAR 2.00</span></div>
+      <div class="ax" style="left:0">BEEP</div>
+    </div>
+    <div class="kv">
+      <div class="card"><div class="lbl">Shots</div><div class="v num">3<span style="font-size:28px;color:var(--mut)"> / 6</span></div></div>
+      <div class="card"><div class="lbl">Last split</div><div class="v num">0.20</div></div>
+    </div>
+    <div class="card meter">
+      <div style="display:flex;justify-content:space-between;align-items:center"><span class="lbl">Input level</span><span class="pill acc" style="font-size:12px">OUTDOOR LIVE</span></div>
+      <div class="bars" id="bars2"></div>
+    </div>
+    <div style="flex:1"></div>
+    <div style="text-align:center;font-size:13px;color:var(--mut);padding-bottom:6px">Stops automatically after 6 shots or 3 s of silence</div>
+  </div>
+  <div class="actions">
+    <div class="go stop"><span class="ms f">stop</span>STOP</div>
+  </div>
+  <div class="navbar"><i></i></div>
+</div>
+
+<!-- ============ S3 DRY FIRE ============ -->
+<div class="phone" id="s3">
+  <div class="status"><span>7:05</span><span class="r"><span class="ms f">signal_cellular_alt</span><span class="ms f">wifi</span><span class="ms f">battery_4_bar</span></span></div>
+  <div class="appbar">
+    <div class="brand"><svg viewBox="0 0 24 24"><path d="M14 1.5 L5 13.5 H11 L9 22.5 L19 9.5 H13 L15.5 1.5Z" fill="#35C8E0"/></svg>THUNDERCLAP</div>
+    <div class="sp"></div>
+    <div class="seg dry"><b>LIVE</b><b class="on"><span class="ms f">water_drop</span>DRY</b></div>
+    <div class="iconbtn"><span class="ms">history</span></div>
+  </div>
+  <div class="content">
+    <div class="card drill">
+      <div style="flex:1">
+        <div class="t">Draw to first shot</div>
+        <div class="m">Par <em>1.20</em> · Random 2–4 s · <em>Auto-repeat</em></div>
+      </div>
+      <div class="iconbtn"><span class="ms">tune</span></div>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding:0 4px">
+      <span class="lbl" style="color:var(--ink)">Rep 8 / 20</span>
+      <span class="pill dry"><span class="ms f">hearing</span>CLICK DETECT · HIGH</span>
+    </div>
+    <div class="ringwrap">
+      <svg viewBox="0 0 300 300">
+        <circle cx="150" cy="150" r="132" fill="none" stroke="#262A2F" stroke-width="14"/>
+        <circle cx="150" cy="150" r="132" fill="none" stroke="#35C8E0" stroke-width="14" stroke-linecap="round" stroke-dasharray="829.4" stroke-dashoffset="373" transform="rotate(-90 150 150)"/>
+        <circle cx="150" cy="18" r="5" fill="#F3F1EC"/>
+      </svg>
+      <div class="in">
+        <span class="lbl">Elapsed</span>
+        <span class="t num">0.66</span>
+        <span class="lbl" style="color:var(--dry);margin-top:6px">Par beep at 1.20</span>
+      </div>
+    </div>
+    <div class="reps" style="margin-top:22px">
+      <div class="h lbl" style="display:grid;grid-template-columns:62px 1fr 70px 30px;padding:0 4px 6px"><span>Rep</span><span></span><span style="text-align:right">Click</span><span></span></div>
+      <div class="r"><span class="lbl" style="color:var(--ink)">7</span><span class="d">delay 3.1 s</span><span class="t num">1.14</span><span class="ms f" style="color:var(--good);text-align:right;font-size:20px">check_circle</span></div>
+      <div class="r"><span class="lbl" style="color:var(--ink)">6</span><span class="d">delay 2.4 s</span><span class="t num">1.27</span><span class="ms f" style="color:var(--bad);text-align:right;font-size:20px">cancel</span></div>
+      <div class="r"><span class="lbl" style="color:var(--ink)">5</span><span class="d">delay 3.7 s</span><span class="t num">1.09</span><span class="ms f" style="color:var(--good);text-align:right;font-size:20px">check_circle</span></div>
+    </div>
+  </div>
+  <div class="actions">
+    <div><div class="round"><span class="ms f">pause</span></div><span class="cap">PAUSE</span></div>
+    <div class="go dry" style="font-size:22px"><span class="ms">skip_next</span>NEXT REP</div>
+    <div><div class="round"><span class="ms">stop</span></div><span class="cap">END</span></div>
+  </div>
+  <div class="navbar"><i></i></div>
+</div>
+
+<!-- ============ S4 DRILL SETUP ============ -->
+<div class="phone" id="s4">
+  <div class="status"><span>9:40</span><span class="r"><span class="ms f">signal_cellular_alt</span><span class="ms f">wifi</span><span class="ms f">battery_5_bar</span></span></div>
+  <div class="topbar2"><div class="iconbtn"><span class="ms">arrow_back</span></div><h1>Drill</h1><div class="sp"></div><div class="btn2 acc" style="padding:8px 16px">Save</div></div>
+  <div class="scroll">
+    <div class="chips" style="flex-wrap:nowrap;overflow:hidden;margin-top:4px">
+      <span class="chip on"><span class="ms f">bookmark</span>Bill Drill</span><span class="chip">F.A.S.T.</span><span class="chip">El Presidente</span><span class="chip">Mozambique</span>
+    </div>
+    <div class="sh lbl">Start signal</div>
+    <div class="card">
+      <div class="row col">
+        <div class="segw" style="margin-top:0"><b>Instant</b><b>Fixed</b><b class="on">Random</b></div>
+        <div class="hd" style="margin-top:14px"><span class="k">Delay range</span><span class="val">1.5 – 3.0 s</span></div>
+        <div class="slider"><div class="rl"></div><div class="fl" style="left:15%;width:15%"></div><div class="th" style="left:15%"></div><div class="th" style="left:30%"></div><span class="tk" style="left:2%">0</span><span class="tk" style="left:50%">5</span><span class="tk" style="left:97%">10 s</span></div>
+        <div style="height:14px"></div>
+      </div>
+    </div>
+    <div class="sh lbl">Par times</div>
+    <div class="card">
+      <div class="parrow" style="border-top:0"><span class="badge">1</span><div style="flex:1"><div class="k" style="font-weight:500">Par 1</div><div class="s" style="font-size:13px;color:var(--mut)">Beep at 2.00 s after start</div></div><span class="val num" style="font-size:26px;font-family:'Barlow Condensed';font-weight:600">2.00</span><span class="ms" style="color:var(--mut)">drag_indicator</span></div>
+      <div class="parrow"><span class="badge" style="background:var(--accbg);color:var(--acc)">2</span><div style="flex:1"><div class="k" style="font-weight:500">Par 2 · reload</div><div class="s" style="font-size:13px;color:var(--mut)">Beep at 4.50 s after start</div></div><span class="val num" style="font-size:26px;font-family:'Barlow Condensed';font-weight:600">4.50</span><span class="ms" style="color:var(--mut)">drag_indicator</span></div>
+      <div class="parrow" style="color:var(--acc);font-weight:600"><span class="ms">add</span>Add par time</div>
+    </div>
+    <div class="sh lbl">String</div>
+    <div class="card">
+      <div class="row"><div style="flex:1"><div class="k">Expected shots</div><div class="s">Timer stops after the last shot</div></div>
+        <div style="display:flex;align-items:center;gap:6px"><div class="round" style="width:36px;height:36px"><span class="ms" style="font-size:20px">remove</span></div><span class="val" style="width:28px;text-align:center">6</span><div class="round" style="width:36px;height:36px"><span class="ms" style="font-size:20px">add</span></div></div></div>
+      <div class="row"><div style="flex:1"><div class="k">Auto-repeat</div><div class="s">Next start after 10 s rest</div></div><div class="toggle on"></div></div>
+      <div class="row"><div style="flex:1"><div class="k">Hit factor</div><div class="s">Enter points after each string</div></div><div class="toggle"></div></div>
+    </div>
+  </div>
+  <div class="navbar"><i></i></div>
+</div>
+
+<!-- ============ S5 SOUND & SENSITIVITY ============ -->
+<div class="phone" id="s5">
+  <div class="status"><span>9:39</span><span class="r"><span class="ms f">signal_cellular_alt</span><span class="ms f">wifi</span><span class="ms f">battery_5_bar</span></span></div>
+  <div class="topbar2"><div class="iconbtn"><span class="ms">arrow_back</span></div><h1>Beep &amp; detection</h1></div>
+  <div class="scroll">
+    <div class="sh lbl" style="margin-top:2px">Start beep</div>
+    <div class="card">
+      <div class="row col">
+        <div class="hd"><span class="k">Volume</span><span class="val">85%</span></div>
+        <div class="slider"><div class="rl"></div><div class="fl" style="left:0;width:85%"></div><div class="th" style="left:85%"></div></div>
+      </div>
+      <div class="row col">
+        <div class="hd"><span class="k">Pitch</span><span class="val">2,800 Hz</span></div>
+        <div class="slider"><div class="rl"></div><div class="fl" style="left:0;width:62%"></div><div class="th" style="left:62%"></div><span class="tk" style="left:3%">800</span><span class="tk" style="left:94%">4,000</span></div>
+        <div style="height:12px"></div>
+      </div>
+      <div class="row col">
+        <div class="hd"><span class="k">Duration</span></div>
+        <div class="segw"><b>150 ms</b><b class="on">300 ms</b><b>500 ms</b></div>
+      </div>
+      <div class="row" style="justify-content:space-between">
+        <div class="btn2"><span class="ms f" style="font-size:20px;color:var(--acc)">volume_up</span>Test beep</div>
+        <div style="text-align:right"><div class="s" style="font-size:12px;color:var(--mut)">Bluetooth delay comp.</div><div class="val" style="font-size:18px">180 ms</div></div>
+      </div>
+    </div>
+
+    <div class="sh lbl">Shot detection</div>
+    <div class="card">
+      <div class="row col" style="padding-bottom:10px">
+        <div class="chips" style="flex-wrap:nowrap;gap:6px"><span class="chip on" style="padding:8px 10px">Outdoor</span><span class="chip" style="padding:8px 10px">Indoor</span><span class="chip" style="padding:8px 10px">Dry fire</span><span class="chip" style="padding:8px 10px">Custom</span></div>
+        <div class="hd" style="margin-top:14px"><span class="k">Sensitivity</span><span class="val">7 / 10</span></div>
+        <div class="bars" id="bars5" style="display:flex;align-items:flex-end;gap:2px;height:52px;margin-top:10px;position:relative"></div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-top:6px"><span>Live input — clap or dry-fire to test</span><span style="color:var(--acc);font-weight:600">2 hits</span></div>
+      </div>
+      <div class="row col">
+        <div class="hd"><span class="k">Echo rejection</span><span class="val">60 ms</span></div>
+        <div class="slider"><div class="rl"></div><div class="fl" style="left:0;width:30%"></div><div class="th" style="left:30%"></div></div>
+      </div>
+      <div class="row"><span class="ms" style="color:var(--acc)">auto_fix_high</span><div style="flex:1"><div class="k">Calibrate</div><div class="s">Fire 3 shots to set the threshold</div></div><span class="ms" style="color:var(--mut)">chevron_right</span></div>
+    </div>
+  </div>
+  <div class="navbar"><i></i></div>
+</div>
+
+<!-- ============ S6 REVIEW ============ -->
+<div class="phone" id="s6">
+  <div class="status"><span>9:48</span><span class="r"><span class="ms f">signal_cellular_alt</span><span class="ms f">wifi</span><span class="ms f">battery_5_bar</span></span></div>
+  <div class="topbar2"><div class="iconbtn"><span class="ms">arrow_back</span></div><div><h1>Bill Drill</h1><div style="font-size:12px;color:var(--mut);margin-top:-2px">Today, 9:31 AM · Outdoor live · 8 strings</div></div><div class="sp"></div><div class="iconbtn"><span class="ms">ios_share</span></div></div>
+  <div class="scroll">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:8px;padding:0 4px"><span class="lbl" style="color:var(--ink)">String 7 · waveform</span><span class="num" style="font-size:30px;font-weight:600">1.98</span></div>
+    <div class="card" style="padding:10px 12px 8px">
+      <div class="wave" id="wave"><canvas id="wc" width="1000" height="300"></canvas></div>
+      <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--dim);font-family:'Barlow Condensed';font-weight:600"><span>BEEP</span><span>0.5</span><span>1.0</span><span>1.5</span><span>2.0 s</span></div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mut);margin:10px 4px 0"><span class="ms" style="font-size:18px">touch_app</span>Tap a marker to drop an echo or add a missed shot</div>
+
+    <div class="sh lbl" style="justify-content:space-between"><span>Session</span><span style="color:var(--ink);letter-spacing:.06em">Best 1.98 · Avg 2.17</span></div>
+    <div class="strs">
+      <div class="r" style="border-top:0"><span class="lbl">#</span><span class="lbl">Total</span><span class="lbl" style="text-align:right">First</span><span class="lbl" style="text-align:right">Best</span><span class="lbl" style="text-align:right">Par</span></div>
+      <div class="r"><span class="n">8</span><span class="t num">2.31</span><span class="x num">1.06</span><span class="x num">0.21</span><span style="text-align:right"><span class="pill bad" style="padding:3px 7px">+0.31</span></span></div>
+      <div class="r sel"><span class="n" style="color:var(--acc)">7</span><span class="t num">1.98</span><span class="x num">0.98</span><span class="x num">0.18</span><span style="text-align:right"><span class="pill good" style="padding:3px 7px">−0.02</span></span></div>
+      <div class="r"><span class="n">6</span><span class="t num">2.12</span><span class="x num">1.01</span><span class="x num">0.19</span><span style="text-align:right"><span class="pill bad" style="padding:3px 7px">+0.12</span></span></div>
+      <div class="r"><span class="n">5</span><span class="t num">2.04</span><span class="x num">0.97</span><span class="x num">0.20</span><span style="text-align:right"><span class="pill bad" style="padding:3px 7px">+0.04</span></span></div>
+      <div class="r"><span class="n">4</span><span class="t num">2.26</span><span class="x num">1.12</span><span class="x num">0.20</span><span style="text-align:right"><span class="pill bad" style="padding:3px 7px">+0.26</span></span></div>
+      <div class="r"><span class="n">3</span><span class="t num">2.19</span><span class="x num">1.03</span><span class="x num">0.21</span><span style="text-align:right"><span class="pill bad" style="padding:3px 7px">+0.19</span></span></div>
+      <div class="r"><span class="n">2</span><span class="t num">2.08</span><span class="x num">0.99</span><span class="x num">0.19</span><span style="text-align:right"><span class="pill bad" style="padding:3px 7px">+0.08</span></span></div>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:14px"><div class="btn2" style="flex:1;justify-content:center"><span class="ms" style="font-size:20px">table_view</span>Export CSV</div><div class="btn2" style="flex:1;justify-content:center"><span class="ms" style="font-size:20px">video_library</span>Analyze video</div></div>
+    <div>
+    </div>
+  </div>
+  <div class="navbar"><i></i></div>
+</div>
+
+<!-- ============ S7 VIDEO ANALYSIS ============ -->
+<div class="phone" id="s7">
+  <div class="status"><span>8:12</span><span class="r"><span class="ms f">signal_cellular_alt</span><span class="ms f">wifi</span><span class="ms f">battery_5_bar</span></span></div>
+  <div class="topbar2"><div class="iconbtn"><span class="ms">arrow_back</span></div><div><h1>Stage 3 · Classifier</h1><div style="font-size:12px;color:var(--mut);margin-top:-2px">From Photos · 0:48 · 1080p60</div></div><div class="sp"></div><div class="iconbtn"><span class="ms">more_vert</span></div></div>
+  <div class="vid" data-hud="splits" data-state="3"><div class="vctl"><span class="ms f">pause</span><span class="num">0:05.60 / 0:48</span><div class="sp"></div><span class="ms">fullscreen</span></div></div>
+  <div class="content" style="padding-top:12px">
+    <div class="card dstat">
+      <div class="ic"><span class="ms f">notifications_active</span></div>
+      <div style="flex:1"><div style="font-weight:600;font-size:15px">Start beep found at 0:04.21</div><div style="font-size:13px;color:var(--mut)">2,850 Hz · 6 shots · total 1.98</div></div>
+      <div class="btn2" style="padding:8px 12px;font-size:14px">Change</div>
+    </div>
+    <div class="card" style="padding:10px 12px 8px;margin-top:10px">
+      <div style="display:flex;justify-content:space-between"><span class="lbl">Audio · 0:04 – 0:07</span><span class="lbl" style="display:flex;gap:10px"><span class="ms" style="font-size:18px">zoom_out</span><span class="ms" style="font-size:18px">zoom_in</span></span></div>
+      <div class="vwave" id="vwave"><canvas id="vwc" width="1000" height="260"></canvas></div>
+    </div>
+    <div class="sh lbl" style="justify-content:space-between;margin-top:14px"><span>Splits</span><span style="color:var(--mut);letter-spacing:.04em;text-transform:none;font-family:Barlow;font-weight:500;font-size:12px">Drag a marker to adjust · tap to remove</span></div>
+    <div class="schips">
+      <div class="schip"><span class="a">1</span><span class="b">0.98</span></div>
+      <div class="schip"><span class="a">2</span><span class="b">0.22</span></div>
+      <div class="schip cur"><span class="a">3</span><span class="b">0.19</span></div>
+      <div class="schip"><span class="a">4</span><span class="b">0.21</span></div>
+      <div class="schip"><span class="a">5</span><span class="b">0.18</span></div>
+      <div class="schip"><span class="a">6</span><span class="b">0.20</span></div>
+      <div class="schip" style="border-style:dashed;justify-content:center"><span class="ms" style="color:var(--mut);font-size:20px;padding:6px 0">add</span></div>
+    </div>
+  </div>
+  <div class="actions">
+    <div><div class="round"><span class="ms">palette</span></div><span class="cap">STYLE</span></div>
+    <div class="go" style="font-size:22px"><span class="ms f">movie</span>EXPORT VIDEO</div>
+  </div>
+  <div class="navbar"><i></i></div>
+</div>
+
+<!-- ============ S8 OVERLAY STYLE + EXPORT ============ -->
+<div class="phone" id="s8">
+  <div class="status"><span>8:14</span><span class="r"><span class="ms f">signal_cellular_alt</span><span class="ms f">wifi</span><span class="ms f">battery_5_bar</span></span></div>
+  <div class="topbar2"><div class="iconbtn"><span class="ms">arrow_back</span></div><h1>Overlay</h1></div>
+  <div class="vid" data-hud="full" data-state="6"></div>
+  <div class="scroll" style="padding-top:4px">
+    <div class="sh lbl" style="margin-top:10px">Layout</div>
+    <div class="segw" style="margin-top:0"><b>Timer</b><b>Timer + splits</b><b class="on">Full HUD</b></div>
+    <div class="card" style="margin-top:12px">
+      <div class="row"><div style="flex:1"><div class="k">Timer position</div><div class="s">Splits go on the opposite side</div></div><div class="grid4"><i class="on"></i><i></i><i></i><i></i></div></div>
+      <div class="row col"><div class="hd"><span class="k">Size</span><span class="val">110%</span></div><div class="slider"><div class="rl"></div><div class="fl" style="left:0;width:55%"></div><div class="th" style="left:55%"></div></div></div>
+      <div class="row"><div style="flex:1"><div class="k">Par result</div><div class="s">Uses the drill's par 2.00</div></div><div class="toggle on"></div></div>
+      <div class="row"><div style="flex:1"><div class="k">Keep original audio</div></div><div class="toggle on"></div></div>
+    </div>
+    <div class="card" style="margin-top:12px;padding:14px 16px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-weight:600">Rendering… 62%</span><span style="font-size:13px;color:var(--mut)">0:18 left</span></div>
+      <div class="prog"><i></i></div>
+      <div style="font-size:12px;color:var(--mut);margin-top:8px">1080p60 · saves to Movies/Thunderclap · original stays untouched</div>
+    </div>
+  </div>
+  <div class="navbar"><i></i></div>
+</div>
+
+<!-- ============ S9 EXPORTED FRAME (landscape) ============ -->
+<div class="land" id="s9"><div class="vid" data-hud="full" data-state="6" style="width:100%;height:100%;aspect-ratio:auto"></div></div>
+
+<script>
+// seeded rng
+let s=7;const rnd=()=>{s=(s*16807)%2147483647;return s/2147483647};
+// running meter
+(function(){const el=document.getElementById('bars2');const n=48;const hits=[14,26,37];
+ for(let i=0;i<n;i++){let h=8+rnd()*14;hits.forEach(p=>{const d=Math.abs(i-p);if(d===0)h=96;else if(d===1)h=Math.max(h,52);else if(d===2)h=Math.max(h,28)});
+ const b=document.createElement('i');b.style.height=h+'%';if(h>70)b.className='hot';el.appendChild(b)}
+ const t=document.createElement('div');t.className='thr';t.style.bottom='70%';t.innerHTML='<span>THRESHOLD</span>';el.appendChild(t)})();
+// settings meter
+(function(){const el=document.getElementById('bars5');const n=60;const hits=[18,44];
+ for(let i=0;i<n;i++){let h=6+rnd()*12;hits.forEach(p=>{const d=Math.abs(i-p);if(d===0)h=92;else if(d===1)h=Math.max(h,48);else if(d===2)h=Math.max(h,24)});
+ const b=document.createElement('i');b.style.cssText='flex:1;border-radius:2px;height:'+h+'%;background:'+(h>62?'var(--acc)':'var(--s3)');el.appendChild(b)}
+ const t=document.createElement('div');t.style.cssText='position:absolute;left:0;right:0;bottom:62%;border-top:2px dashed #F3F1EC;opacity:.85';
+ const k=document.createElement('div');k.style.cssText='position:absolute;right:-4px;bottom:calc(62% - 9px);width:18px;height:18px;border-radius:9px;background:#F3F1EC;box-shadow:0 0 0 5px rgba(255,106,26,.25)';
+ el.appendChild(t);el.appendChild(k)})();
+// waveform
+(function(){const c=document.getElementById('wc');const g=c.getContext('2d');const W=1000,H=300,mid=H/2;
+ const T=2.1;const shots=[0.98,1.20,1.39,1.60,1.78,1.98];const echo=1.47;
+ g.fillStyle='#F3F1EC';
+ for(let x=0;x<W;x+=3){const t=x/W*T;let a=0.03+rnd()*0.04;
+  shots.forEach(st=>{const d=t-st;if(d>=0&&d<0.09)a=Math.max(a,(0.95-d*6)*(0.75+rnd()*0.25))});
+  {const d=t-echo;if(d>=0&&d<0.05)a=Math.max(a,(0.42-d*6)*(0.7+rnd()*0.3))}
+  if(t<0.25){a=Math.max(a,0.35+rnd()*0.1)} // beep
+  const h=a*(H*0.42);g.globalAlpha=t<0.25?0.35:0.75;g.fillRect(x,mid-h,2,h*2)}
+ const w=document.getElementById('wave');
+ shots.forEach((st,i)=>{const m=document.createElement('div');m.className='mk';m.style.left=(st/T*100)+'%';m.innerHTML='<b>'+(i+1)+'</b><i></i>';w.appendChild(m)});
+ const m=document.createElement('div');m.className='mk x';m.style.left=(echo/T*100)+'%';m.innerHTML='<b>×</b><i></i>';w.appendChild(m)})();
+
+// ---- video scene + HUD (static design markup only; no user input) ----
+(function(){
+const scene=`<svg class="scene" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8FA6B8"/><stop offset="1" stop-color="#D3DADF"/></linearGradient>
+<linearGradient id="gr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8C7F6B"/><stop offset="1" stop-color="#5E5446"/></linearGradient>
+<linearGradient id="bm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7A6650"/><stop offset="1" stop-color="#5A4A39"/></linearGradient></defs>
+<rect width="1600" height="900" fill="url(#sky)"/>
+<path d="M0 300 Q120 250 230 290 T480 270 T760 285 T1040 262 T1320 290 T1600 268 V420 H0Z" fill="#3E4A36"/>
+<path d="M0 360 Q400 300 800 330 T1600 340 V560 H0Z" fill="url(#bm)"/>
+<rect y="540" width="1600" height="360" fill="url(#gr)"/>
+<g fill="#5B4430"><rect x="372" y="470" width="8" height="150"/><rect x="452" y="470" width="8" height="150"/><rect x="772" y="450" width="8" height="160"/><rect x="852" y="450" width="8" height="160"/><rect x="1172" y="480" width="8" height="140"/><rect x="1252" y="480" width="8" height="140"/></g>
+<g fill="#C9A877" stroke="#9E8255" stroke-width="3">
+<path d="M356 360 h24 v-22 h56 v22 h24 l20 30 v110 l-20 30 h-104 l-20 -30 v-110z"/>
+<path d="M756 340 h24 v-22 h56 v22 h24 l20 30 v110 l-20 30 h-104 l-20 -30 v-110z"/>
+<path d="M1156 370 h24 v-22 h56 v22 h24 l20 30 v110 l-20 30 h-104 l-20 -30 v-110z"/></g>
+<g fill="none" stroke="#9E8255" stroke-width="2" opacity=".7"><rect x="388" y="380" width="44" height="80"/><rect x="788" y="360" width="44" height="80"/><rect x="1188" y="390" width="44" height="80"/></g>
+<g fill="#EDEBE6"><circle cx="595" cy="470" r="34"/><rect x="583" y="500" width="24" height="70"/><rect x="560" y="566" width="70" height="10"/>
+<circle cx="1020" cy="480" r="30"/><rect x="1009" y="506" width="22" height="62"/><rect x="988" y="564" width="64" height="10"/></g>
+<rect x="0" y="770" width="1600" height="18" fill="#B88A4A"/><rect x="0" y="788" width="1600" height="6" fill="#7E5C2E"/>
+<g fill="#000" opacity=".1"><rect y="600" width="1600" height="300"/></g>
+</svg><div class="vig"></div>`;
+const shots=[0.98,1.20,1.39,1.60,1.78,1.98];
+const B='<svg viewBox="0 0 24 24"><path d="M14 1.5 L5 13.5 H11 L9 22.5 L19 9.5 H13 L15.5 1.5Z" fill="#FF6A1A"/></svg>';
+document.querySelectorAll('.vid').forEach(v=>{
+ const n=+v.dataset.state, mode=v.dataset.hud; const t=shots[n-1];
+ const splits=shots.map((x,i)=>i?x-shots[i-1]:x);
+ let h='<div class="hud"><div class="tp"><div class="brandx">'+B+'THUNDERCLAP</div><div class="t">'+t.toFixed(2)+'</div><div class="sh2">SHOT '+n+' / 6</div>'+(n===6&&mode==='full'?'<div class="pb">−0.02 UNDER PAR</div>':'')+'</div>';
+ if(mode!=='timer'){h+='<div class="sl">'+splits.slice(0,n).map((x,i)=>'<div class="'+(i===n-1?'cur':'')+'"><span>'+(i+1)+'</span><span>'+x.toFixed(2)+'</span></div>').join('')+'</div>'}
+ if(mode==='full'){const P=2.1;h+='<div class="bt"><div class="r"><div class="f" style="width:'+(t/P*100)+'%"></div>'+shots.slice(0,n).map(x=>'<div class="k" style="left:'+(x/P*100)+'%"></div>').join('')+'<div class="p" style="left:'+(2/P*100)+'%"></div></div></div>'}
+ h+='</div>';
+ v.insertAdjacentHTML('afterbegin',scene+h);
+});
+// video waveform (0:04.0 -> 0:07.0)
+const c=document.getElementById('vwc');if(c){const g=c.getContext('2d');const W=1000,H=260,mid=H/2,T0=4.0,T=3.0,beep=4.21;
+ const abs=shots.map(x=>beep+x);
+ for(let x=0;x<W;x+=3){const t=T0+x/W*T;let a=0.05+rnd()*0.07;let col='#F3F1EC';
+  if(t>=beep&&t<beep+0.3){a=Math.max(a,0.45+rnd()*0.08);col='#F3F1EC'}
+  abs.forEach(st=>{const d=t-st;if(d>=0&&d<0.09)a=Math.max(a,(0.95-d*6)*(0.75+rnd()*0.25))});
+  if(t>5.95&&t<6.1)a=Math.max(a,0.25*rnd()+0.15);
+  const hh=a*(H*0.40);g.globalAlpha=(t>=beep&&t<beep+0.3)?0.5:0.75;g.fillStyle=col;g.fillRect(x,mid-hh+10,2,hh*2)}
+ const w=document.getElementById('vwave');const pos=t=>((t-T0)/T*100)+'%';
+ w.insertAdjacentHTML('beforeend','<div class="vm beep" style="left:'+pos(beep)+'"><b>BEEP</b><i></i></div>'+abs.map((t,i)=>'<div class="vm" style="left:'+pos(t)+'"><b>'+(i+1)+'</b><i></i></div>').join('')+'<div class="vm ph" style="left:'+pos(5.60)+'"><b></b><i></i></div>');}
+})();
+</script>
+</body>
+</html>

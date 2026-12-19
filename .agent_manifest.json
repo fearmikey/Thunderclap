@@ -1,0 +1,52 @@
+{
+  "manifest_meta": {
+    "purpose": "Code map for AI agents. Consult before editing; update in the same change whenever files, features, data flows, preferences, assets or build config change (see AGENTS.md).",
+    "last_updated": "2026-12-19",
+    "app_version": "0.1.0 (versionCode 1, unreleased)"
+  },
+  "project": {
+    "name": "Thunderclap",
+    "identifier_name": "Thunderclap",
+    "package_name": "com.fearmikey.thunderclap",
+    "license": "GPL-3.0-or-later",
+    "distribution_goal": "F-Droid. No Play Services, no proprietary/telemetry libraries, no INTERNET permission.",
+    "purpose": "Shot timer for live and dry fire with par times, splits, history and post-match video analysis with burned-in split overlays.",
+    "architecture_pattern": "Single-activity Compose app. Pure logic in core/ (JVM-tested); Android audio/video/storage layers call into it; ViewModels expose StateFlow to Compose screens.",
+    "tech_stack": {
+      "language": "Kotlin (AGP 9 built-in Kotlin, Compose compiler plugin)",
+      "ui_framework": "Jetpack Compose, Material 3, material-icons-extended, androidx core-splashscreen",
+      "media": "Media3 ExoPlayer, Transformer, Effect, ui-compose (video analysis)",
+      "persistence": "SharedPreferences (settings) + JSON files (drills, sessions)",
+      "min_sdk": 29,
+      "target_sdk": 37
+    }
+  },
+  "design": {
+    "mockups": "docs/design/ (Thunderclap UI.html + PNG renders s1-s9, icon.png)",
+    "tokens": "app/src/main/java/com/fearmikey/thunderclap/ui/theme/Theme.kt (Tc colors, Condensed font, Digits styles)",
+    "doc": "docs/DESIGN.md"
+  },
+  "core_entry_points": {
+    "app/src/main/java/com/fearmikey/thunderclap/core/ShotString.kt": "ShotString (shots ms after beep, splits, first/best/avg split, par delta, hit factor, edit ops) + TimeFormat (\"1.98\", signed par delta)",
+    "app/src/main/java/com/fearmikey/thunderclap/core/Drill.kt": "Drill (fire mode, start mode/delay, par times, expected shots, auto-repeat, rest, click detection) + DrillPresets",
+    "app/src/main/java/com/fearmikey/thunderclap/core/Detection.kt": "DetectionConfig + presets + calibration math, ShotDetector (streaming onset detector, absolute sample indices, ignoreUntil, keepLoudest), ToneSynth (beep PCM, pitch slider map)",
+    "app/src/main/java/com/fearmikey/thunderclap/core/BeepDetector.kt": "BeepDetector (FFT tonality runs, onset + pitch refinement, frequency hint), StringAnalyzer (recording -> beep candidates + ShotString)",
+    "app/src/main/java/com/fearmikey/thunderclap/core/TimerMachine.kt": "TimerMachine reducer (IDLE/DELAY/RUNNING/DONE/REST, par beeps, silence/expected-shot stop, auto-repeat) + Hud.at (overlay frame at time t)",
+    "app/src/main/java/com/fearmikey/thunderclap/MainActivity.kt": "Single activity, splash, edge-to-edge, sets Compose content",
+    "app/src/main/java/com/fearmikey/thunderclap/ThunderclapApp.kt": "Application class"
+  },
+  "data_flow_pattern": "Mic PCM -> ShotDetector onsets (sample index) -> TimerMachine events (ms on the audio clock) -> TimerState -> UI. Video: picked Uri -> decoded mono PCM -> StringAnalyzer -> editable ShotString -> Hud.at(t) -> preview overlay + Transformer CanvasOverlay export.",
+  "feature_map": {},
+  "modules": {},
+  "resources": {
+    "strings": "strings.xml (app name), strings_common.xml (shared actions), strings_app.xml (shell); feature branches add strings_timer.xml / strings_video.xml",
+    "icon": "res/drawable/ic_launcher_foreground.xml + ic_launcher_monochrome.xml, res/mipmap-anydpi/ic_launcher.xml"
+  },
+  "tests": {
+    "unit": "app/src/test/java/com/fearmikey/thunderclap/core/CoreTest.kt (synthetic audio: shots, echoes, clicks, beeps at 16/44.1/48 kHz; ShotString, Drill, TimerMachine, Hud, ToneSynth)"
+  },
+  "known_gaps_and_stubs": [
+    "MainActivity shows a placeholder until the timer UI lands",
+    "Video analysis UI not built yet"
+  ]
+}

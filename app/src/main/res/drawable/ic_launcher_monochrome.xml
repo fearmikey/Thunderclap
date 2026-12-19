@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stopwatch with a lightning-bolt shot impulse on a waveform baseline (108dp adaptive canvas). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.72" android:scaleY="0.72" android:pivotX="54" android:pivotY="53">
+        <path android:fillColor="#FFFFFF" android:pathData="M50,15h8a2,2 0 0,1 2,2v2a2,2 0 0,1 -2,2h-8a2,2 0 0,1 -2,-2v-2a2,2 0 0,1 2,-2z"/>
+        <path android:fillColor="#FFFFFF" android:pathData="M52,20h4v5h-4z"/>
+        <group android:rotation="45" android:pivotX="79.5" android:pivotY="28.5">
+            <path android:fillColor="#FFFFFF" android:pathData="M78.5,24h2a2,2 0 0,1 2,2v5a2,2 0 0,1 -2,2h-2a2,2 0 0,1 -2,-2v-5a2,2 0 0,1 2,-2z"/>
+        </group>
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="6.5" android:fillColor="#00000000"
+            android:pathData="M54,28a30,30 0 1,1 0,60a30,30 0 1,1 0,-60z"/>
+        <path android:strokeColor="#61FFFFFF" android:strokeWidth="3" android:strokeLineCap="round"
+            android:pathData="M30,58H43M65,58H78"/>
+        <path android:fillColor="#FFFFFF" 
+            android:pathData="M58.5,33L42.5,61H53L48.5,83L66,52.5H55.5L61.5,33Z"/>
+    </group>
+</vector>

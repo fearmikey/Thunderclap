@@ -1,0 +1,11 @@
+<p>Thunderclap is a free and open-source shot timer for practical shooting, live fire and dry fire.</p>
+<ul>
+<li><b>Start beep</b> with adjustable volume, pitch and length; instant, fixed or random start delay</li>
+<li><b>Par times</b>: one or more par beeps per drill</li>
+<li><b>Shot detection</b> with outdoor, indoor and dry-fire presets, sensitivity, echo rejection and calibration</li>
+<li><b>Splits</b>: first shot, every split, best and average split, total and par result</li>
+<li><b>Dry fire</b>: trigger-click detection or par-only mode, auto-repeat</li>
+<li><b>Drills</b>: Bill Drill, F.A.S.T., El Presidente, Mozambique, draw to first shot, or your own</li>
+<li><b>Video analysis</b>: pick a match video, Thunderclap finds the start beep and your shots and exports a copy with your time and splits overlaid</li>
+</ul>
+<p>No ads, no tracking and no network permission.</p>
