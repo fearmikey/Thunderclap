@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fearmikey.thunderclap.R
+import com.fearmikey.thunderclap.data.DryOverConfirm
 import com.fearmikey.thunderclap.audio.LevelMonitor
 import com.fearmikey.thunderclap.audio.meterLevel
 import com.fearmikey.thunderclap.core.DetectionConfig
@@ -89,7 +90,7 @@ private fun StepColumn(content: @Composable ColumnScope.() -> Unit) {
 // ---- SAFETY (g5) ----
 
 @Composable
-fun SafetyStep(checks: Int, onToggle: (Int) -> Unit) = StepColumn {
+fun SafetyStep(checks: Int, dryOver: DryOverConfirm, onToggle: (Int) -> Unit) = StepColumn {
     StepHeading(stringResource(R.string.safety_title), stringResource(R.string.safety_sub))
     TcCard(Modifier.fillMaxWidth().padding(top = 14.dp)) {
         val rows = listOf(
@@ -103,7 +104,11 @@ fun SafetyStep(checks: Int, onToggle: (Int) -> Unit) = StepColumn {
             CheckRow(checks and bit != 0, stringResource(t), stringResource(s)) { onToggle(bit) }
         }
     }
-    WarnCard(stringResource(R.string.safety_warning), Modifier.padding(top = 14.dp))
+    when (dryOver) {
+        DryOverConfirm.SAY -> WarnCard(stringResource(R.string.safety_warning), Modifier.padding(top = 14.dp))
+        DryOverConfirm.TAP -> WarnCard(stringResource(R.string.safety_warning_tap), Modifier.padding(top = 14.dp))
+        DryOverConfirm.OFF -> Unit
+    }
 }
 
 // ---- HEAR (g2) ----

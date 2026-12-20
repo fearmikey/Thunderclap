@@ -68,9 +68,11 @@ Approved by the owner (Dec 19, 2026), mockups `docs/design/guided/` (Guided.html
   session) and, when the latest string beats every earlier string of the session and the drill's par, "Best of today"
   with a par suggestion rounded down to 0.05 s (`ParSuggest`; Set changes the drill's last par).
 - **Leaving**: back from the timer returns Home (asking first while a string runs). Live fire keeps the session, so
-  Quick start continues it; End session starts a new one. Ending or leaving a dry session shows "Dry fire is over.
-  Say it out loud before you reload." unless switched off.
-- **Settings**: Beep & detection > Dry fire (safety checklist, dry fire is over reminder; both default on) and
+  Quick start continues it; End session starts a new one. Ending or leaving a dry session shows the "dry fire is over"
+  confirmation per the setting: Say it ("Say it out loud before you reload.", OK), Tap it (a "Dry fire is over" button;
+  Back and tapping outside don't dismiss it), or Off.
+- **Settings**: Beep & detection > Dry fire (safety checklist on/off, default on; dry fire is over: Say it / Tap it / Off,
+  default Say it; installs with the old reminder switch off migrate to Off) and
   Setup > Show setup steps again (clears both modes' done flags).
 
 ## Video analysis flow

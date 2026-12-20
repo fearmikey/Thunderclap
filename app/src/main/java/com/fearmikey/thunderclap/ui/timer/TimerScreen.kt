@@ -95,6 +95,7 @@ import com.fearmikey.thunderclap.core.ShotString
 import com.fearmikey.thunderclap.core.StartMode
 import com.fearmikey.thunderclap.core.TimeFormat
 import com.fearmikey.thunderclap.core.TimerConfig
+import com.fearmikey.thunderclap.data.DryOverConfirm
 import com.fearmikey.thunderclap.data.Session
 import com.fearmikey.thunderclap.timer.EngineSnapshot
 import com.fearmikey.thunderclap.timer.TimerViewModel
@@ -176,7 +177,7 @@ fun TimerScreen(
     /** End session: a new session starts next time; dry fire reminds you to say it's over. */
     val endSession = {
         vm.endSession()
-        if (dry && settings.dryOverReminder) dryOver = true else onHome()
+        if (dry && settings.dryOver != DryOverConfirm.OFF) dryOver = true else onHome()
     }
     /** Back: live keeps the session (Quick start continues it); leaving dry fire ends it. */
     val leave = { if (dry) endSession() else onHome() }
@@ -187,7 +188,7 @@ fun TimerScreen(
             onKeep = { confirmStop = false },
         )
     }
-    if (dryOver) DryOverDialog { dryOver = false; onHome() }
+    if (dryOver) DryOverDialog(settings.dryOver) { dryOver = false; onHome() }
 
     val running = snap.timer.phase == Phase.DELAY || snap.timer.phase == Phase.RUNNING
     val presetName = presetLabel(settings.preset(drill.fireMode))

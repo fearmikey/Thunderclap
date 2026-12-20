@@ -118,6 +118,7 @@
     <string name="safety_backstop">Safe backstop</string>
     <string name="safety_backstop_sub">A target you could stop a round with, if you were wrong.</string>
     <string name="safety_warning">When you\'re done, say \"dry fire is over\" out loud before you reload.</string>
+    <string name="safety_warning_tap">When you\'re done, confirm \"dry fire is over\" in the app before you reload.</string>
     <string name="safety_progress">%1$d OF 3 CHECKED</string>
 
     <!-- MODE (g6) -->
@@ -153,14 +154,21 @@
     <string name="stop_confirm_keep">Keep going</string>
     <string name="dry_over_title">Dry fire is over</string>
     <string name="dry_over_body">Dry fire is over. Say it out loud before you reload.</string>
+    <string name="dry_over_body_tap">Confirm that dry fire is over before you reload.</string>
     <string name="dry_over_ok">OK</string>
+    <string name="dry_over_confirm">Dry fire is over</string>
 
     <!-- Settings: Dry fire + setup -->
     <string name="section_dry_fire">DRY FIRE</string>
     <string name="setting_safety_checklist">Dry-fire safety checklist</string>
     <string name="setting_safety_checklist_sub">Ask the three safety checks at the start of every dry-fire session</string>
-    <string name="setting_dry_over">Dry fire is over reminder</string>
-    <string name="setting_dry_over_sub">Remind me to say it out loud when a dry session ends</string>
+    <string name="setting_dry_over">Dry fire is over</string>
+    <string name="setting_dry_over_sub_say">When a dry session ends, remind me to say it out loud</string>
+    <string name="setting_dry_over_sub_tap">When a dry session ends, I confirm it with a button instead of saying it</string>
+    <string name="setting_dry_over_sub_off">Nothing is shown when a dry session ends</string>
+    <string name="dry_over_mode_say">Say it</string>
+    <string name="dry_over_mode_tap">Tap it</string>
+    <string name="dry_over_mode_off">Off</string>
     <string name="section_setup">SETUP</string>
     <string name="setting_show_steps">Show setup steps again</string>
     <string name="setting_show_steps_sub">Walk through every step the next time you pick live or dry fire</string>

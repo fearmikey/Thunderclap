@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fearmikey.thunderclap.R
+import com.fearmikey.thunderclap.data.DryOverConfirm
 import com.fearmikey.thunderclap.core.FireMode
 import com.fearmikey.thunderclap.core.SetupStep
 import com.fearmikey.thunderclap.ui.theme.Condensed
@@ -259,15 +260,30 @@ fun Modifier.dashedBorder(color: Color, radius: Dp): Modifier = drawBehind {
     )
 }
 
-/** "Dry fire is over. Say it out loud before you reload." */
+/**
+ * End of a dry session. [DryOverConfirm.SAY]: "Say it out loud before you reload." with OK.
+ * [DryOverConfirm.TAP]: the confirmation itself is a deliberate press on "Dry fire is over"; tapping
+ * outside or Back doesn't count (onDismissRequest is ignored), so it can't be skipped by accident.
+ */
 @Composable
-fun DryOverDialog(onOk: () -> Unit) {
+fun DryOverDialog(mode: DryOverConfirm, onOk: () -> Unit) {
+    val tap = mode == DryOverConfirm.TAP
     AlertDialog(
-        onDismissRequest = onOk,
+        onDismissRequest = { if (!tap) onOk() },
         icon = { Icon(Icons.Rounded.Warning, null, tint = Tc.Bad) },
         title = { Text(stringResource(R.string.dry_over_title)) },
-        text = { Text(stringResource(R.string.dry_over_body)) },
-        confirmButton = { TextButton(onOk) { Text(stringResource(R.string.dry_over_ok)) } },
+        text = { Text(stringResource(if (tap) R.string.dry_over_body_tap else R.string.dry_over_body)) },
+        confirmButton = {
+            if (tap) {
+                androidx.compose.material3.Button(
+                    onOk,
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Tc.Dry, contentColor = Tc.OnDry),
+                ) { Text(stringResource(R.string.dry_over_confirm), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) }
+            } else {
+                TextButton(onOk) { Text(stringResource(R.string.dry_over_ok)) }
+            }
+        },
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = !tap, dismissOnClickOutside = !tap),
         containerColor = Tc.Surface2,
     )
 }

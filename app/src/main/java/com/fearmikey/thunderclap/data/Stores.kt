@@ -62,7 +62,10 @@ class SettingsStore(context: Context) {
             liveCalibrated = prefs.getBoolean("live_calibrated", false),
             dryCalibrated = prefs.getBoolean("dry_calibrated", false),
             drySafetyChecklist = prefs.getBoolean("dry_safety_checklist", true),
-            dryOverReminder = prefs.getBoolean("dry_over_reminder", true),
+            dryOver = DryOverConfirm.fromStored(
+                prefs.getString("dry_over_mode", null),
+                if (prefs.contains("dry_over_reminder")) prefs.getBoolean("dry_over_reminder", true) else null,
+            ),
         )
     }
 
@@ -90,7 +93,7 @@ class SettingsStore(context: Context) {
         putBoolean("live_calibrated", s.liveCalibrated)
         putBoolean("dry_calibrated", s.dryCalibrated)
         putBoolean("dry_safety_checklist", s.drySafetyChecklist)
-        putBoolean("dry_over_reminder", s.dryOverReminder)
+        putString("dry_over_mode", s.dryOver.name)
     }
 }
 

@@ -6,6 +6,20 @@ import com.fearmikey.thunderclap.core.DrillPresets
 import com.fearmikey.thunderclap.core.FireMode
 import com.fearmikey.thunderclap.core.ShotString
 
+/**
+ * End-of-dry-session confirmation: [SAY] reminds you to say "dry fire is over" out loud, [TAP] makes
+ * you confirm it with a deliberate button press instead, [OFF] shows nothing.
+ */
+enum class DryOverConfirm {
+    SAY, TAP, OFF;
+
+    companion object {
+        /** Stored name, or the pre-1 boolean "dry_over_reminder" setting (false = OFF). */
+        fun fromStored(name: String?, legacyReminder: Boolean?): DryOverConfirm =
+            entries.firstOrNull { it.name == name } ?: if (legacyReminder == false) OFF else SAY
+    }
+}
+
 /** Start/par beep sound. */
 data class BeepSettings(
     val volume: Float = 0.85f,
@@ -42,8 +56,8 @@ data class AppSettings(
     val dryCalibrated: Boolean = false,
     /** Ask the three safety checks at the start of every dry-fire session. */
     val drySafetyChecklist: Boolean = true,
-    /** Show "Dry fire is over. Say it out loud before you reload." when a dry session ends. */
-    val dryOverReminder: Boolean = true,
+    /** How the end of a dry session is confirmed (say it out loud, tap to confirm, or nothing). */
+    val dryOver: DryOverConfirm = DryOverConfirm.SAY,
 ) {
     fun preset(mode: FireMode = fireMode) = if (mode == FireMode.LIVE) livePreset else dryPreset
     fun detection(mode: FireMode = fireMode) = if (mode == FireMode.LIVE) liveDetection else dryDetection

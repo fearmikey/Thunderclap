@@ -18,6 +18,7 @@ import com.fearmikey.thunderclap.core.withLastPar
 import com.fearmikey.thunderclap.data.AppSettings
 import com.fearmikey.thunderclap.data.BeepSettings
 import com.fearmikey.thunderclap.data.DrillStore
+import com.fearmikey.thunderclap.data.DryOverConfirm
 import com.fearmikey.thunderclap.data.Session
 import com.fearmikey.thunderclap.data.SessionCsv
 import com.fearmikey.thunderclap.data.SessionStore
@@ -200,7 +201,7 @@ class TimerViewModel(app: Application) : AndroidViewModel(app) {
     fun resetSetupSteps() = settingsStore.update { it.copy(liveSetupDone = false, drySetupDone = false) }
 
     fun setDrySafetyChecklist(on: Boolean) = settingsStore.update { it.copy(drySafetyChecklist = on) }
-    fun setDryOverReminder(on: Boolean) = settingsStore.update { it.copy(dryOverReminder = on) }
+    fun setDryOver(mode: DryOverConfirm) = settingsStore.update { it.copy(dryOver = mode) }
 
     /** Calibration result from the HEAR step or the dry test click: keeps the preset, sets the sensitivity. */
     fun setCalibratedSensitivity(m: FireMode, sensitivity: Int) = settingsStore.update {

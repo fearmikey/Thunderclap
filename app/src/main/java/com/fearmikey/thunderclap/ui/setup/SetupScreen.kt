@@ -180,7 +180,7 @@ fun SetupScreen(
         Stepper(flow.stepperSteps(settings.drySafetyChecklist), step, mode)
         Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)) {
             when (step) {
-                SetupStep.SAFETY -> SafetyStep(checks) { bit -> checks = checks xor bit }
+                SetupStep.SAFETY -> SafetyStep(checks, settings.dryOver) { bit -> checks = checks xor bit }
                 SetupStep.HEAR -> HearStep(
                     settings = settings, meter = meter, micAllowed = micAllowed, listening = listening,
                     heard = calSens?.let { 3 } ?: peaks.size.coerceAtMost(3), calSens = calSens,

@@ -5,7 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -338,7 +338,8 @@ private fun TcRangeSliderImpl(
                         detectTapGestures { o -> pick(o.x); apply(o.x); finished() }
                     }
                     .pointerInput(Unit) {
-                        detectDragGestures(
+                        // Horizontal only: a vertical swipe that starts on a slider must scroll the screen.
+                        detectHorizontalDragGestures(
                             onDragStart = { o -> pick(o.x); apply(o.x) },
                             onDragEnd = { finished() },
                             onDragCancel = { finished() },

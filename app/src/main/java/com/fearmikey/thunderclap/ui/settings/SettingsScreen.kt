@@ -59,6 +59,7 @@ import com.fearmikey.thunderclap.ui.components.RowDivider
 import com.fearmikey.thunderclap.ui.components.SecondaryButton
 import com.fearmikey.thunderclap.ui.components.SectionLabel
 import com.fearmikey.thunderclap.ui.components.SegmentedRow
+import com.fearmikey.thunderclap.data.DryOverConfirm
 import com.fearmikey.thunderclap.ui.components.SettingRow
 import com.fearmikey.thunderclap.ui.components.TcCard
 import com.fearmikey.thunderclap.ui.components.TcChip
@@ -182,8 +183,28 @@ fun SettingsScreen(vm: TimerViewModel, onBack: () -> Unit) {
                     TcSwitch(s.drySafetyChecklist, vm::setDrySafetyChecklist, description = stringResource(R.string.setting_safety_checklist), color = Tc.Dry)
                 }
                 RowDivider()
-                SettingRow(stringResource(R.string.setting_dry_over), subtitle = stringResource(R.string.setting_dry_over_sub)) {
-                    TcSwitch(s.dryOverReminder, vm::setDryOverReminder, description = stringResource(R.string.setting_dry_over), color = Tc.Dry)
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text(stringResource(R.string.setting_dry_over), style = TcText.rowTitle)
+                    Text(
+                        stringResource(
+                            when (s.dryOver) {
+                                DryOverConfirm.SAY -> R.string.setting_dry_over_sub_say
+                                DryOverConfirm.TAP -> R.string.setting_dry_over_sub_tap
+                                DryOverConfirm.OFF -> R.string.setting_dry_over_sub_off
+                            },
+                        ),
+                        style = TcText.rowSub,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    SegmentedRow(
+                        listOf(
+                            stringResource(R.string.dry_over_mode_say),
+                            stringResource(R.string.dry_over_mode_tap),
+                            stringResource(R.string.dry_over_mode_off),
+                        ),
+                        DryOverConfirm.entries.indexOf(s.dryOver),
+                        { i -> vm.setDryOver(DryOverConfirm.entries[i]) },
+                    )
                 }
             }
             Header(stringResource(R.string.section_setup))
