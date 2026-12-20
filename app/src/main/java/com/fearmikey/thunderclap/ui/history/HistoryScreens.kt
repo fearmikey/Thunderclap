@@ -76,6 +76,9 @@ import com.fearmikey.thunderclap.core.ShotString
 import com.fearmikey.thunderclap.core.TimeFormat
 import com.fearmikey.thunderclap.data.Session
 import com.fearmikey.thunderclap.data.SessionCsv
+import com.fearmikey.thunderclap.data.StringRecord
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import com.fearmikey.thunderclap.timer.TimerViewModel
 import com.fearmikey.thunderclap.ui.components.RowDivider
 import com.fearmikey.thunderclap.ui.components.SecondaryButton
@@ -198,6 +201,19 @@ fun ReviewScreen(vm: TimerViewModel, sessionId: String, onBack: () -> Unit, onAn
     val shareText = shareText(session)
     // Par-only dry fire has no shot times: no timeline to edit, nothing to tap.
     val hasShots = session.strings.any { it.shotsMs.isNotEmpty() }
+    // Every timeline edit can be undone for a few seconds: History is the shooter's record.
+    var undoRec by remember { mutableStateOf<StringRecord?>(null) }
+    var undoIndex by remember { mutableIntStateOf(-1) }
+    var undoMsg by remember { mutableIntStateOf(0) }
+    var undoSeq by remember { mutableIntStateOf(0) }
+    fun edit(msg: Int, f: (StringRecord) -> StringRecord) {
+        val before = session.strings.getOrNull(sel) ?: return
+        undoRec = before; undoIndex = sel; undoMsg = msg; undoSeq++
+        vm.updateString(sessionId, sel, f)
+    }
+    LaunchedEffect(undoSeq) {
+        if (undoRec != null) { delay(UNDO_MS); undoRec = null }
+    }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         TopBar(session.drillName, onBack, subtitle = meta) {
@@ -218,9 +234,10 @@ fun ReviewScreen(vm: TimerViewModel, sessionId: String, onBack: () -> Unit, onAn
                 item(key = "tl-$sel") {
                     ShotTimeline(
                         string = rec.string,
-                        onRemove = { i -> vm.updateString(sessionId, sel) { r -> r.copy(shotsMs = r.string.withShotRemoved(i).shotsMs) } },
-                        onAdd = { t -> vm.updateString(sessionId, sel) { r -> r.copy(shotsMs = r.string.withShotAdded(t).shotsMs) } },
-                        onMove = { i, t -> vm.updateString(sessionId, sel) { r -> r.copy(shotsMs = r.string.withShotMoved(i, t).shotsMs) } },
+                        onRemove = { i -> edit(R.string.review_undo_removed) { r -> r.copy(shotsMs = r.string.withShotRemoved(i).shotsMs) } },
+                        onAdd = { t -> edit(R.string.review_undo_added) { r -> r.copy(shotsMs = r.string.withShotAdded(t).shotsMs) } },
+                        onMove = { i, t -> edit(R.string.review_undo_moved) { r -> r.copy(shotsMs = r.string.withShotMoved(i, t).shotsMs) } },
+                        onEmptyTap = { Toast.makeText(context, resources.getString(R.string.review_add_hint), Toast.LENGTH_SHORT).show() },
                         modifier = Modifier.padding(top = 10.dp),
                     )
                     Row(Modifier.padding(vertical = 10.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -286,6 +303,18 @@ fun ReviewScreen(vm: TimerViewModel, sessionId: String, onBack: () -> Unit, onAn
                 }
             }
         }
+        undoRec?.let { before ->
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).clip(RoundedCornerShape(12.dp)).background(Tc.Surface2)
+                    .padding(start = 16.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(undoMsg), fontSize = 14.sp, color = Tc.Ink, modifier = Modifier.weight(1f))
+                TextButton({ vm.updateString(sessionId, undoIndex) { before }; undoRec = null }) {
+                    Text(stringResource(R.string.review_undo), color = Tc.Live, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val fileName = SessionCsv.fileName(session, ZoneId.systemDefault())
             SecondaryButton(stringResource(R.string.export_csv), { export.launch(fileName) }, Modifier.weight(1f), icon = Icons.Rounded.TableView)
@@ -311,21 +340,29 @@ fun ReviewScreen(vm: TimerViewModel, sessionId: String, onBack: () -> Unit, onAn
 
 @Composable
 private fun shareText(s: Session): String {
-    val head = stringResource(R.string.share_text_header, s.drillName, sessionWhen(s.startedAtEpochMs))
+    val head = stringResource(R.string.share_text_header, s.drillName.trim(), sessionWhen(s.startedAtEpochMs))
+    val live = s.fireMode == FireMode.LIVE
     val lines = s.strings.mapIndexed { i, r ->
         val str = r.string
-        stringResource(
-            R.string.share_text_string, i + 1, str.totalMs?.let(TimeFormat::seconds) ?: "-",
-            str.splitsMs.joinToString(" ") { TimeFormat.seconds(it) },
-        )
+        val total = str.totalMs
+        when {
+            // No shot (or par-only rep): say so instead of "String 1: - s ()".
+            total == null -> stringResource(if (live) R.string.share_text_string_empty else R.string.share_text_rep_empty, i + 1)
+            live -> stringResource(
+                R.string.share_text_string, i + 1, TimeFormat.seconds(total), str.splitsMs.joinToString(" ") { TimeFormat.seconds(it) },
+            )
+            else -> stringResource(R.string.share_text_rep, i + 1, TimeFormat.seconds(total))
+        }
     }
     return (listOf(head) + lines).joinToString("\n")
 }
 
+private const val UNDO_MS = 8_000L
+
 /**
  * Shot markers on a time axis (stands in for the waveform: raw audio is never stored).
- * Tap a marker to remove it (it stays as a dashed ghost; tap the ghost to restore), tap the line
- * to add a shot there, drag a marker to move it.
+ * Tap a marker to remove it (it stays as a dashed ghost; tap the ghost to restore), long-press the line
+ * to add a shot there (a plain tap only says how, so scrolling can't add one), drag a marker to move it.
  */
 @Composable
 private fun ShotTimeline(
@@ -333,13 +370,17 @@ private fun ShotTimeline(
     onRemove: (Int) -> Unit,
     onAdd: (Long) -> Unit,
     onMove: (Int, Long) -> Unit,
+    onEmptyTap: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val ghosts = remember { mutableStateListOf<Long>() }
     val shots by rememberUpdatedState(string.shotsMs)
+    // A ghost whose shot came back (Undo) is no longer a ghost.
+    LaunchedEffect(string.shotsMs) { ghosts.removeAll { it in string.shotsMs } }
     val remove by rememberUpdatedState(onRemove)
     val add by rememberUpdatedState(onAdd)
     val move by rememberUpdatedState(onMove)
+    val emptyTap by rememberUpdatedState(onEmptyTap)
     val par = string.parTimesMs.lastOrNull()
     val endMs = maxOf(string.totalMs ?: 0, par ?: 0, ghosts.maxOrNull() ?: 0, 1_000)
     val scaleMs = (ceil(endMs * 1.08 / 500.0) * 500).toLong()
@@ -365,17 +406,22 @@ private fun ShotTimeline(
             Canvas(
                 Modifier.matchParentSize()
                     .pointerInput(Unit) {
-                        detectTapGestures { o ->
-                            val lower = o.y > size.height * 0.62f
-                            val g = if (lower) nearest(o.x, ghosts) else -1
-                            when {
-                                g >= 0 -> { add(ghosts[g]); ghosts.removeAt(g) }
-                                else -> {
-                                    val i = nearest(o.x, shots)
-                                    if (i >= 0) { ghosts += shots[i]; remove(i) } else add(msOf(o.x))
+                        detectTapGestures(
+                            onTap = { o ->
+                                val lower = o.y > size.height * 0.62f
+                                val g = if (lower) nearest(o.x, ghosts) else -1
+                                when {
+                                    g >= 0 -> { add(ghosts[g]); ghosts.removeAt(g) }
+                                    else -> {
+                                        val i = nearest(o.x, shots)
+                                        if (i >= 0) { ghosts += shots[i]; remove(i) } else emptyTap()
+                                    }
                                 }
-                            }
-                        }
+                            },
+                            onLongPress = { o ->
+                                if (nearest(o.x, shots) < 0) add(msOf(o.x))
+                            },
+                        )
                     }
                     .pointerInput(Unit) {
                         detectDragGestures(

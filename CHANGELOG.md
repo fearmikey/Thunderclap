@@ -40,6 +40,8 @@ First test build for phones (0.1.0 was never released, so everything is listed h
 - Undo button on the waveform for every marker change (including a re-detect).
 - Long-press a hit zone to type the count.
 - Overlay: "Thunderclap label" switch, and "Set par" right on the overlay screen.
+- Microphone denied: a clear message instead of buttons that did nothing. After a first "Don't allow" Thunderclap explains why it needs the mic and offers Try again; once Android stops asking, the dialog opens the app's system settings (from START, the setup's Allow microphone, and Allow microphone / Calibrate in Beep & detection). Each message points to dry fire with Par beeps only, which needs no microphone.
+- Session review: every shot edit (add, remove, move) shows an Undo bar for a few seconds.
 
 ### Improved
 - Dry fire Pause is the same in both modes: PAUSED on screen, What next? with Resume, and RESUME + END at the bottom (END no longer disappears). Auto reps say WAIT FOR THE BEEP during the delay and REST · NEXT REP IN n between reps.
@@ -66,6 +68,12 @@ First test build for phones (0.1.0 was never released, so everything is listed h
 - Landscape video screens put the video on the left and the settings on the right.
 - The first visit to "Score a video" shows the intro instead of opening the photo picker over it.
 - Odd video sizes show as "484×640" instead of "484p".
+- Drills with more than one par show all of them ("1.00 / 2.00") on the drill card, the timer's Par chip and the dry-fire dial, and the timeline marks every par beep; the quick par editor says it changes the last par and leaves the earlier ones.
+- Back during a dry-fire rep asks "End dry fire?" (leaving ends the session, as it always did), instead of the live "Stop this string?" wording.
+- Calibrate (and Edit) on GO come back to GO with Back or Next instead of going home or on to the next step.
+- Par-only dry reps show the par they ran with instead of a column of dashes.
+- Drill names are saved without the keyboard's trailing space.
+- Shared session text says "String 2: no shots" (dry fire: "Rep 2: no time recorded") instead of "String 2: - s ()", and labels the splits.
 
 ### Fixed
 - A live string or dry click rep with nothing heard ran forever (75 s and counting) while the screen promised it would stop.
@@ -86,3 +94,10 @@ First test build for phones (0.1.0 was never released, so everything is listed h
 - Video shot detection could stop a stage after the first array: after a move, the first shot out of the phone's noise gate can come through a few dB quieter, which ended the string (a 15-shot indoor stage showed 4 shots on a phone). A resumed array is now judged by its loudest shot, and a quiet sound just before a shot no longer hides that shot.
 - Opus audio in MP4 clips: the beep and every shot came out 6.5 ms early (the Opus pre-skip was trimmed twice).
 - Exports of WebM clips (Opus audio): the audio played 0.3 s ahead of the picture and the HUD. WebM audio is now re-encoded to AAC; MP4 audio still passes through untouched.
+- Dry fire Par beeps only with No par ran a rep forever and auto reps never moved on (and reps cut short with NEXT REP vanished from History). GO now asks for a par first (START opens the par editor, with a note why), the quick par editor no longer offers "No par" for that drill, and a rep without a par would end at 15 s like an unheard one.
+- A live session interrupted by Home or the power button wasn't in History although the note said its shots were kept: the interrupted string is now saved like STOP (and Back > Stop) saves it.
+- The "Stop this string?" dialog stayed open after the string had ended by itself behind it.
+- One tap on an empty session timeline added a shot to your record. Adding now needs a long-press (a tap says how), and every edit can be undone.
+- "No click heard / Auto reps are paused" showed after you paused yourself; it now shows only for a rep that heard nothing (and without "auto reps are paused" when they weren't).
+- Rep numbers skipped: a rep stopped before its beep, or dropped by NEXT REP/Pause before any click, no longer uses up a number (REP 3 follows 2 kept reps).
+- Opening a setup again could bring back the state of an earlier visit after the app had been in the background (Live fire setup reopened mid-way, still in dry-fire mode); every visit now starts fresh.

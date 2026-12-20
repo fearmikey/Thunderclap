@@ -113,6 +113,8 @@
     </plurals>
     <string name="go_stops_after_silence">The timer stops after %1$d s of silence.</string>
     <string name="go_stops_after_par">Each rep ends at the last par beep.</string>
+    <string name="go_stops_needs_par">Set a par first: each rep ends at the par beep.</string>
+    <string name="go_par_needed">Par beeps only needs a par: each rep ends at the par beep. Set one above, or pick Detect the trigger click.</string>
     <string name="go_tip">Next time, Quick start on the home screen skips straight here.</string>
 
     <!-- SAFETY (g5) -->
@@ -157,8 +159,11 @@
     <string name="next_change_drill">Change drill</string>
     <string name="next_end_session">End session</string>
     <string name="stop_confirm_title">Stop this string?</string>
-    <string name="stop_confirm_body">Shots heard so far are kept.</string>
+    <string name="stop_confirm_body">The string so far is kept in History. Your session carries on next time.</string>
     <string name="stop_confirm_stop">Stop</string>
+    <string name="stop_confirm_title_dry">End dry fire?</string>
+    <string name="stop_confirm_body_dry">Leaving ends this dry-fire session. The rep in progress stops; finished reps are kept in History.</string>
+    <string name="stop_confirm_end_dry">End session</string>
     <string name="stop_confirm_keep">Keep going</string>
     <string name="dry_over_title">Dry fire is over</string>
     <string name="dry_over_body">Dry fire is over. Say it out loud before you reload.</string>

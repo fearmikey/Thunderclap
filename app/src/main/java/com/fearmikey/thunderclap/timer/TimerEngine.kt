@@ -347,13 +347,16 @@ class TimerEngine(private val micFactory: () -> MicSource) {
                 }
                 TimerEffect.StringFinished -> {
                     val byUser = stopKeepsEmpty != null
+                    val discard = byUser && stopKeepsEmpty == false && state.shotsMs.isEmpty()
                     _finished.tryEmit(
                         FinishedString(
                             state.stringNumber, state.shotsMs, drill.parTimesMs, delayMs, beepSource,
                             heardNothing = state.heardNothing,
-                            discard = byUser && stopKeepsEmpty == false && state.shotsMs.isEmpty(),
+                            discard = discard,
                         )
                     )
+                    // A dropped string isn't in history, so the next one takes its number (REP 3 after 2 kept reps).
+                    if (discard) state = state.copy(stringNumber = (state.stringNumber - 1).coerceAtLeast(0))
                     scheduledBeepMs = null
                 }
             }

@@ -64,6 +64,7 @@ import com.fearmikey.thunderclap.core.Drill
 import com.fearmikey.thunderclap.core.DrillInfo
 import com.fearmikey.thunderclap.core.DrillPresets
 import com.fearmikey.thunderclap.core.FireMode
+import com.fearmikey.thunderclap.core.ParText
 import com.fearmikey.thunderclap.core.StartMode
 import com.fearmikey.thunderclap.core.TimeFormat
 import com.fearmikey.thunderclap.core.TimerConfig
@@ -334,7 +335,7 @@ private fun DrillChoice(d: Drill, selected: Boolean, mode: FireMode, onClick: ()
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
-                    par?.let(TimeFormat::seconds) ?: stringResource(R.string.drill_no_par_value),
+                    par?.let { ParText.of(d.parTimesMs) } ?: stringResource(R.string.drill_no_par_value),
                     style = Digits.style(20), color = if (par != null) Tc.Good else Tc.Muted,
                 )
                 Icon(Icons.Rounded.Edit, null, Modifier.size(16.dp), tint = Tc.Muted)
@@ -435,6 +436,8 @@ fun GoStep(
             }
         }
         VolumeWarning(VolumeCheck.level(mediaVolume), (mediaVolume * 100).roundToInt(), Modifier.padding(top = 10.dp))
+        // Par beeps only + no par: nothing would end a rep. Say so here; START opens the par editor.
+        if (drill.needsPar) WarnCard(stringResource(R.string.go_par_needed), Modifier.padding(top = 10.dp))
         BigStart(
             mode, stringResource(R.string.action_start), onStart,
             Modifier.align(Alignment.CenterHorizontally).padding(top = if (short) 26.dp else 34.dp),
@@ -442,6 +445,7 @@ fun GoStep(
         )
         val silence = (TimerConfig().silenceTimeoutMs / 1000).toInt()
         val stops = when {
+            drill.needsPar -> stringResource(R.string.go_stops_needs_par)
             !drill.listens -> stringResource(R.string.go_stops_after_par)
             drill.expectedShots > 0 -> pluralStringResource(R.plurals.go_stops_after_shots, drill.expectedShots, drill.expectedShots)
             else -> stringResource(R.string.go_stops_after_silence, silence)

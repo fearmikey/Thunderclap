@@ -353,13 +353,17 @@ fun DryOverDialog(mode: DryOverConfirm, onOk: () -> Unit) {
     )
 }
 
+/**
+ * Back while a string or rep runs. Live: stop the string (kept, like STOP) and leave; the session goes on.
+ * Dry fire: leaving ends the session, so the dialog says that, in rep words.
+ */
 @Composable
-fun StopConfirmDialog(onStop: () -> Unit, onKeep: () -> Unit) {
+fun StopConfirmDialog(dry: Boolean, onStop: () -> Unit, onKeep: () -> Unit) {
     AlertDialog(
         onDismissRequest = onKeep,
-        title = { Text(stringResource(R.string.stop_confirm_title)) },
-        text = { Text(stringResource(R.string.stop_confirm_body)) },
-        confirmButton = { TextButton(onStop) { Text(stringResource(R.string.stop_confirm_stop)) } },
+        title = { Text(stringResource(if (dry) R.string.stop_confirm_title_dry else R.string.stop_confirm_title)) },
+        text = { Text(stringResource(if (dry) R.string.stop_confirm_body_dry else R.string.stop_confirm_body)) },
+        confirmButton = { TextButton(onStop) { Text(stringResource(if (dry) R.string.stop_confirm_end_dry else R.string.stop_confirm_stop)) } },
         dismissButton = { TextButton(onKeep) { Text(stringResource(R.string.stop_confirm_keep)) } },
         containerColor = Tc.Surface2,
     )

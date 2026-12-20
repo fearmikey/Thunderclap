@@ -1,6 +1,12 @@
 package com.fearmikey.thunderclap.ui.drill
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.fearmikey.thunderclap.core.ParText
+import com.fearmikey.thunderclap.core.withQuickPar
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -40,6 +46,7 @@ fun ParDialog(
     onSave: (Long) -> Unit,
     removeLabel: String? = null,
     onRemove: () -> Unit = {},
+    note: String? = null,
 ) {
     val start = initialMs?.let(TimeFormat::seconds).orEmpty()
     var field by remember { mutableStateOf(TextFieldValue(start, TextRange(0, start.length))) }
@@ -51,6 +58,8 @@ fun ParDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
+          Column {
+            if (note != null) Text(note, fontSize = 14.sp, lineHeight = 19.sp, color = Tc.Muted, modifier = Modifier.padding(bottom = 10.dp))
             OutlinedTextField(
                 value = field,
                 onValueChange = { field = it.copy(text = it.text.take(7)) },
@@ -62,6 +71,7 @@ fun ParDialog(
                 keyboardActions = KeyboardActions(onDone = { if (ms != null) onSave(ms) }),
                 modifier = Modifier.focusRequester(focus),
             )
+          }
         },
         confirmButton = { TextButton({ if (ms != null) onSave(ms) }, enabled = valid) { Text(stringResource(R.string.action_save)) } },
         dismissButton = {
@@ -75,16 +85,26 @@ fun ParDialog(
     )
 }
 
-/** Quick par editor for a whole drill (GO screen, drill cards, timer screen): edits the drill's last par. */
+/**
+ * Quick par editor for a whole drill (GO screen, drill cards, timer screen): edits the drill's last par (the one
+ * results are judged against). With several pars it says so; par-only dry fire can't drop its only par.
+ */
 @Composable
 fun QuickParDialog(drill: Drill, onDismiss: () -> Unit, onSet: (Long?) -> Unit) {
     val par = drill.parTimesMs.lastOrNull()
+    val canRemove = par != null && !drill.withQuickPar(null).needsPar
+    val earlier = drill.parTimesMs.dropLast(1)
     ParDialog(
-        title = stringResource(R.string.par_quick_title, drill.name),
+        title = stringResource(if (earlier.isEmpty()) R.string.par_quick_title else R.string.par_quick_title_last, drill.name),
         initialMs = par,
         onDismiss = onDismiss,
         onSave = { onSet(it); onDismiss() },
-        removeLabel = if (par != null) stringResource(R.string.par_quick_none) else null,
+        removeLabel = if (canRemove) stringResource(R.string.par_quick_none) else null,
         onRemove = { onSet(null); onDismiss() },
+        note = when {
+            earlier.isNotEmpty() -> stringResource(R.string.par_quick_earlier, ParText.of(earlier))
+            drill.needsPar || (par != null && !canRemove) -> stringResource(R.string.par_quick_needed)
+            else -> null
+        },
     )
 }

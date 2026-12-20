@@ -40,7 +40,7 @@ class SetupFlowTest {
         val e = express.edit(DRILL)
         assertEquals(listOf(SAFETY, DRILL, GO), e.path)
         assertEquals(DRILL, e.step)
-        assertEquals(SAFETY, e.back()!!.step)
+        assertEquals(GO, e.back()!!.step) // an edit from GO returns there
         assertEquals(GO, e.next().step)
         // A step already on the path is just selected.
         val full = SetupFlow.start(FireMode.LIVE, false, true).next().next()

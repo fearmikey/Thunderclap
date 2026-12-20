@@ -75,6 +75,10 @@ class TimerViewModel(app: Application) : AndroidViewModel(app) {
     /** Dry fire: the session is paused (Pause, nothing heard with auto-repeat on, or the app left the screen). */
     val paused: StateFlow<Boolean> = _paused.asStateFlow()
 
+    private val _pausedByNothingHeard = MutableStateFlow(false)
+    /** The pause came from a rep that heard no click (not from Pause): only then does "No click heard" show. */
+    val pausedByNothingHeard: StateFlow<Boolean> = _pausedByNothingHeard.asStateFlow()
+
     private val _leftScreen = MutableStateFlow(false)
     /** The run was stopped because the app left the screen; the timer screen says so until the next start. */
     val stoppedWhenLeft: StateFlow<Boolean> = _leftScreen.asStateFlow()
@@ -119,6 +123,7 @@ class TimerViewModel(app: Application) : AndroidViewModel(app) {
         )
         runSession = session
         _paused.value = false
+        _pausedByNothingHeard.value = false
         _leftScreen.value = false
         if (!continuing) setCurrentSession(null)
         engine.start(
@@ -135,12 +140,16 @@ class TimerViewModel(app: Application) : AndroidViewModel(app) {
     /** Stop before leaving the screen: shots heard so far are kept, an empty string is dropped. */
     fun stopForLeaving() = engine.stop(keepEmpty = false)
 
-    fun nextRep() { _paused.value = false; _leftScreen.value = false; if (engine.isRunning) engine.nextRep() else start() }
+    fun nextRep() {
+        _paused.value = false; _pausedByNothingHeard.value = false; _leftScreen.value = false
+        if (engine.isRunning) engine.nextRep() else start()
+    }
 
     /** Dry fire PAUSE: stops the rep in progress (dropped if nothing was heard yet) and waits for Resume or End. */
     fun pause() {
         engine.stop(keepEmpty = false)
         _paused.value = true
+        _pausedByNothingHeard.value = false
     }
 
     /** End (dry fire): stop; the reps stay on screen and the next Start begins a new session. */
@@ -148,15 +157,18 @@ class TimerViewModel(app: Application) : AndroidViewModel(app) {
         engine.stop(keepEmpty = false)
         forceNewSession = true
         _paused.value = false
+        _pausedByNothingHeard.value = false
     }
 
     /**
      * The app left the screen (Home, another app, screen off) while a string or auto reps ran: stop rather
      * than keep beeping and listening unseen (Android also hands background apps a silent microphone).
+     * Live fire keeps the interrupted string like STOP does (once its beep has played), so the session is in
+     * History as the notice promises; dry fire pauses.
      */
     fun onLeftScreen() {
         if (!engine.isRunning) return
-        if (drill.value.fireMode == FireMode.DRY) pause() else stopForLeaving()
+        if (drill.value.fireMode == FireMode.DRY) pause() else engine.stop(keepEmpty = true)
         _leftScreen.value = true
     }
 
@@ -178,7 +190,10 @@ class TimerViewModel(app: Application) : AndroidViewModel(app) {
         // Pause/End/leaving before any shot: the interrupted string is not worth keeping.
         if (f.discard) return
         // Nothing heard with auto reps on: the reps stop and wait, so a deaf mic doesn't fill History.
-        if (f.heardNothing && drill.value.autoRepeat && drill.value.fireMode == FireMode.DRY) _paused.value = true
+        if (f.heardNothing && drill.value.autoRepeat && drill.value.fireMode == FireMode.DRY) {
+            _paused.value = true
+            _pausedByNothingHeard.value = true
+        }
         val latest = sessionStore.get(base.id) ?: base
         val rec = StringRecord(
             atEpochMs = System.currentTimeMillis(),
