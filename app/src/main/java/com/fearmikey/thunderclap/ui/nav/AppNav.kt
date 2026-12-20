@@ -10,16 +10,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.fearmikey.thunderclap.core.FireMode
 import com.fearmikey.thunderclap.timer.TimerViewModel
 import com.fearmikey.thunderclap.ui.drill.DrillScreen
 import com.fearmikey.thunderclap.ui.history.HistoryScreen
 import com.fearmikey.thunderclap.ui.history.ReviewScreen
+import com.fearmikey.thunderclap.ui.home.HomeScreen
 import com.fearmikey.thunderclap.ui.settings.SettingsScreen
+import com.fearmikey.thunderclap.ui.setup.SetupEntry
+import com.fearmikey.thunderclap.ui.setup.SetupScreen
 import com.fearmikey.thunderclap.ui.timer.TimerScreen
 import com.fearmikey.thunderclap.ui.video.VideoAnalysisRoute
 
 /** App destinations, encoded as strings so the back stack survives configuration changes. */
 sealed interface Dest {
+    data object Home : Dest
+    /** Guided setup for one fire mode (HEAR/DRILL/GO or SAFETY/MODE/DRILL/GO). */
+    data class Setup(val mode: FireMode, val entry: SetupEntry) : Dest
+    /** Running and result screen. */
     data object Timer : Dest
     data object Drill : Dest
     data object Settings : Dest
@@ -28,6 +36,8 @@ sealed interface Dest {
     data class Video(val parTimesMs: List<Long>) : Dest
 
     fun encode(): String = when (this) {
+        Home -> "home"
+        is Setup -> "setup:${mode.name}:${entry.name}"
         Timer -> "timer"
         Drill -> "drill"
         Settings -> "settings"
@@ -38,12 +48,17 @@ sealed interface Dest {
 
     companion object {
         fun decode(s: String): Dest = when {
+            s == "timer" -> Timer
             s == "drill" -> Drill
             s == "settings" -> Settings
             s == "history" -> History
+            s.startsWith("setup:") -> s.split(':').let { p ->
+                val mode = FireMode.entries.firstOrNull { it.name == p.getOrNull(1) } ?: FireMode.LIVE
+                Setup(mode, SetupEntry.entries.firstOrNull { it.name == p.getOrNull(2) } ?: SetupEntry.HOME)
+            }
             s.startsWith("review:") -> Review(s.removePrefix("review:"))
             s.startsWith("video:") -> Video(s.removePrefix("video:").split(',').mapNotNull { it.toLongOrNull() })
-            else -> Timer
+            else -> Home
         }
     }
 }
@@ -51,7 +66,7 @@ sealed interface Dest {
 /** Hand-rolled back stack: only the top destination is composed; each keeps its saveable state. */
 @Composable
 fun AppNav(vm: TimerViewModel) {
-    var stack by rememberSaveable { mutableStateOf(listOf(Dest.Timer.encode())) }
+    var stack by rememberSaveable { mutableStateOf(listOf(Dest.Home.encode())) }
     val holder = rememberSaveableStateHolder()
     fun push(d: Dest) { stack = stack + d.encode() }
     fun pop() {
@@ -60,19 +75,39 @@ fun AppNav(vm: TimerViewModel) {
             stack = stack.dropLast(1)
         }
     }
+    /** Replaces everything above Home with [top] (or returns Home when null). */
+    fun resetTo(top: Dest?) {
+        stack.forEachIndexed { i, e -> if (i > 0) holder.removeState("$i:$e") }
+        stack = listOfNotNull(Dest.Home.encode(), top?.encode())
+    }
     BackHandler(enabled = stack.size > 1) { pop() }
 
     val top = stack.last()
     holder.SaveableStateProvider("${stack.lastIndex}:$top") {
         Box(Modifier.fillMaxSize()) {
             when (val d = Dest.decode(top)) {
+                Dest.Home -> HomeScreen(
+                    vm,
+                    onMode = { push(Dest.Setup(it, SetupEntry.HOME)) },
+                    onScoreVideo = { push(Dest.Video(emptyList())) },
+                    onHistory = { push(Dest.History) },
+                    onSettings = { push(Dest.Settings) },
+                )
+                is Dest.Setup -> SetupScreen(
+                    vm, d.mode, d.entry,
+                    onExit = ::pop,
+                    onOpenDrillEditor = { push(Dest.Drill) },
+                    onStarted = {
+                        resetTo(Dest.Timer)
+                        vm.start()
+                    },
+                )
                 Dest.Timer -> TimerScreen(
                     vm,
-                    onOpenDrill = { push(Dest.Drill) },
-                    onOpenSettings = { push(Dest.Settings) },
-                    onOpenHistory = { push(Dest.History) },
+                    onHome = { resetTo(null) },
                     onReview = { push(Dest.Review(it)) },
-                    onScoreVideo = { push(Dest.Video(emptyList())) },
+                    onChangeDrill = { push(Dest.Setup(vm.settings.value.fireMode, SetupEntry.CHANGE_DRILL)) },
+                    onOpenHistory = { push(Dest.History) },
                 )
                 Dest.Drill -> DrillScreen(vm, onBack = ::pop)
                 Dest.Settings -> SettingsScreen(vm, onBack = ::pop)

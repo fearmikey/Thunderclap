@@ -1,6 +1,7 @@
 package com.fearmikey.thunderclap.ui.settings
 
 import android.Manifest
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -57,6 +59,7 @@ import com.fearmikey.thunderclap.ui.components.RowDivider
 import com.fearmikey.thunderclap.ui.components.SecondaryButton
 import com.fearmikey.thunderclap.ui.components.SectionLabel
 import com.fearmikey.thunderclap.ui.components.SegmentedRow
+import com.fearmikey.thunderclap.data.DryOverConfirm
 import com.fearmikey.thunderclap.ui.components.SettingRow
 import com.fearmikey.thunderclap.ui.components.TcCard
 import com.fearmikey.thunderclap.ui.components.TcChip
@@ -170,6 +173,50 @@ fun SettingsScreen(vm: TimerViewModel, onBack: () -> Unit) {
                 SettingRow(
                     stringResource(R.string.calibrate), subtitle = stringResource(R.string.calibrate_sub), leading = Icons.Rounded.AutoFixHigh,
                     onClick = if (micAllowed) ({ calibrating = true }) else ({ permission.launch(Manifest.permission.RECORD_AUDIO) }),
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Tc.Muted)
+                }
+            }
+            Header(stringResource(R.string.section_dry_fire))
+            TcCard(Modifier.fillMaxWidth()) {
+                SettingRow(stringResource(R.string.setting_safety_checklist), subtitle = stringResource(R.string.setting_safety_checklist_sub)) {
+                    TcSwitch(s.drySafetyChecklist, vm::setDrySafetyChecklist, description = stringResource(R.string.setting_safety_checklist), color = Tc.Dry)
+                }
+                RowDivider()
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text(stringResource(R.string.setting_dry_over), style = TcText.rowTitle)
+                    Text(
+                        stringResource(
+                            when (s.dryOver) {
+                                DryOverConfirm.SAY -> R.string.setting_dry_over_sub_say
+                                DryOverConfirm.TAP -> R.string.setting_dry_over_sub_tap
+                                DryOverConfirm.OFF -> R.string.setting_dry_over_sub_off
+                            },
+                        ),
+                        style = TcText.rowSub,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    SegmentedRow(
+                        listOf(
+                            stringResource(R.string.dry_over_mode_say),
+                            stringResource(R.string.dry_over_mode_tap),
+                            stringResource(R.string.dry_over_mode_off),
+                        ),
+                        DryOverConfirm.entries.indexOf(s.dryOver),
+                        { i -> vm.setDryOver(DryOverConfirm.entries[i]) },
+                    )
+                }
+            }
+            Header(stringResource(R.string.section_setup))
+            TcCard(Modifier.fillMaxWidth()) {
+                val done = stringResource(R.string.setting_show_steps_done)
+                SettingRow(
+                    stringResource(R.string.setting_show_steps), subtitle = stringResource(R.string.setting_show_steps_sub),
+                    leading = Icons.Rounded.Replay,
+                    onClick = {
+                        vm.resetSetupSteps()
+                        Toast.makeText(context, done, Toast.LENGTH_SHORT).show()
+                    },
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Tc.Muted)
                 }

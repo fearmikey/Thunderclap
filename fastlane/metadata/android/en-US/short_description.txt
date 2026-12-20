@@ -1,1 +1,1 @@
-Shot timer for live and dry fire: par times, splits and video overlays
+Shot timer for live and dry fire: par times, splits, video overlays and scoring

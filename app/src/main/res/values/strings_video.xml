@@ -159,5 +159,4 @@
     <string name="video_score_result">Hit factor result</string>
     <string name="video_score_result_on">Shows HF, points and hits after the last shot</string>
     <string name="video_score_result_none">Enter your hits on the analysis screen first</string>
-    <string name="cd_score_video">Score a video</string>
 </resources>

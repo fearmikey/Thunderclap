@@ -37,6 +37,8 @@ class SettingsStore(context: Context) {
         }.getOrDefault(def)
         fun preset(key: String, def: DetectionPreset) =
             DetectionPreset.entries.firstOrNull { it.name == prefs.getString(key, null) } ?: def
+        val fireMode = FireMode.entries.firstOrNull { it.name == prefs.getString("fire_mode", null) } ?: d.fireMode
+        val lastDrill = prefs.getString("last_drill", null) ?: d.lastDrillId
         return AppSettings(
             beep = BeepSettings(
                 volume = prefs.getFloat("beep_volume", d.beep.volume).coerceIn(0f, 1f),
@@ -44,13 +46,26 @@ class SettingsStore(context: Context) {
                 durationMs = prefs.getInt("beep_duration", d.beep.durationMs).coerceIn(50, 1_000),
             ),
             btDelayMs = prefs.getInt("bt_delay", d.btDelayMs).coerceIn(0, 1_000),
-            fireMode = FireMode.entries.firstOrNull { it.name == prefs.getString("fire_mode", null) } ?: d.fireMode,
+            fireMode = fireMode,
             livePreset = preset("live_preset", d.livePreset),
             liveDetection = det("live", d.liveDetection),
             dryPreset = preset("dry_preset", d.dryPreset),
             dryDetection = det("dry", d.dryDetection),
-            lastDrillId = prefs.getString("last_drill", null) ?: d.lastDrillId,
+            lastDrillId = lastDrill,
             debugFileMic = prefs.getBoolean("debug_file_mic", false),
+            // Installs from before per-mode drills: the last drill belongs to the last fire mode.
+            lastLiveDrillId = prefs.getString("last_drill_live", null) ?: if (fireMode == FireMode.LIVE) lastDrill else d.lastLiveDrillId,
+            lastDryDrillId = prefs.getString("last_drill_dry", null) ?: if (fireMode == FireMode.DRY) lastDrill else d.lastDryDrillId,
+            liveSetupDone = prefs.getBoolean("setup_done_live", false),
+            drySetupDone = prefs.getBoolean("setup_done_dry", false),
+            quickStartMode = FireMode.entries.firstOrNull { it.name == prefs.getString("quick_start_mode", null) },
+            liveCalibrated = prefs.getBoolean("live_calibrated", false),
+            dryCalibrated = prefs.getBoolean("dry_calibrated", false),
+            drySafetyChecklist = prefs.getBoolean("dry_safety_checklist", true),
+            dryOver = DryOverConfirm.fromStored(
+                prefs.getString("dry_over_mode", null),
+                if (prefs.contains("dry_over_reminder")) prefs.getBoolean("dry_over_reminder", true) else null,
+            ),
         )
     }
 
@@ -70,6 +85,15 @@ class SettingsStore(context: Context) {
         }
         putString("last_drill", s.lastDrillId)
         putBoolean("debug_file_mic", s.debugFileMic)
+        putString("last_drill_live", s.lastLiveDrillId)
+        putString("last_drill_dry", s.lastDryDrillId)
+        putBoolean("setup_done_live", s.liveSetupDone)
+        putBoolean("setup_done_dry", s.drySetupDone)
+        putString("quick_start_mode", s.quickStartMode?.name)
+        putBoolean("live_calibrated", s.liveCalibrated)
+        putBoolean("dry_calibrated", s.dryCalibrated)
+        putBoolean("dry_safety_checklist", s.drySafetyChecklist)
+        putString("dry_over_mode", s.dryOver.name)
     }
 }
 
