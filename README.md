@@ -11,7 +11,7 @@ A free and open-source shot timer for Android, for live fire and dry fire.
 - **History**: every string of a session, CSV export
 - **Video analysis**: pick a match video from your library, Thunderclap finds the timer's start beep and your shots in the audio and exports a copy with your running time and splits burned in
 - **Video scoring**: enter your hits (A/C/D, misses, no-shoots, procedurals, Major or Minor) and an optional official time, and the export shows your hit factor after the last shot. No timer session needed: open it straight from the timer screen
-- **Full-screen playback**: watch the clip full screen with the live HUD, scrub to any shot; works with 60 fps, HEVC, 4K and portrait phone videos
+- **Full-screen playback**: watch the clip full screen with the live HUD and scrub to any shot; landscape clips turn the screen sideways
 
 No ads, no tracking, no network permission. Everything stays on your phone.
 

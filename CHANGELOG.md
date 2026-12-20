@@ -21,7 +21,7 @@ All notable changes to Thunderclap are documented here.
 
 ### Improved
 - Video audio is read without waiting on the decoder after every frame (3-minute clip on the emulator: about 66 s -> 44 s) and long clips use half the memory (3 minutes at 48 kHz: 35 MB instead of about 70 MB at the peak). A clip too long for the phone's memory shows a message (trim it, or set the beep by hand) instead of crashing.
-- Tested phone formats: 60 fps, HEVC, portrait clips with 90/270 rotation, 4K, 3-minute clips, AAC at 44.1 and 48 kHz, mono, Opus (MP4 and WebM) and clips with no audio.
+- Checked with phone formats: beep and shots found within 2 ms on 60 fps, HEVC, portrait (rotation 90/270), 4K, 3-minute, AAC 44.1/48 kHz, mono, Opus (MP4 and WebM) clips; clips with no audio fall back to setting the beep by hand. Exports keep the frame rate, rotation and audio sync.
 
 ### Fixed
 - Opus audio in MP4 clips: the beep and every shot came out 6.5 ms early (the Opus pre-skip was trimmed twice).
