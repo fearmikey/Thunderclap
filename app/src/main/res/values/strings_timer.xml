@@ -7,9 +7,6 @@
     <string name="mode_live">LIVE</string>
     <string name="mode_dry">DRY</string>
     <string name="cd_history">History</string>
-    <string name="cd_drill_menu">Drill and settings</string>
-    <string name="menu_drill_setup">Drill setup</string>
-    <string name="menu_beep_detection">Beep &amp; detection</string>
 
     <!-- Drill card summary -->
     <plurals name="drill_shots">
@@ -44,8 +41,6 @@
     <string name="result_hint_first">Press Start, wait for the beep and shoot</string>
     <string name="action_start">START</string>
     <string name="action_stop">STOP</string>
-    <string name="action_reset">RESET</string>
-    <string name="action_review">REVIEW</string>
     <string name="rest_next_in">Next string in %1$d s</string>
 
     <!-- Running (s2) -->

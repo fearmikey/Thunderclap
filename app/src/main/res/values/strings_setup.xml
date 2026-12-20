@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Guided live/dry flow: home mode picker, setup steps, after-string next steps (docs/design/guided) -->
+
+    <!-- Home (g1) -->
+    <string name="home_title">What are you shooting today?</string>
+    <string name="home_sub">Pick a mode. Thunderclap walks you through setup the first time.</string>
+    <string name="cd_settings">Beep &amp; detection</string>
+    <string name="cd_open_mode">Start %1$s</string>
+    <string name="home_live_title">LIVE FIRE</string>
+    <string name="home_live_body">At the range. Listens for your shots, gives splits, par times and a session log.</string>
+    <string name="home_live_tag_detection">Shot detection</string>
+    <string name="home_live_tag_splits">Splits</string>
+    <string name="home_tag_par">Par beeps</string>
+    <string name="home_dry_title">DRY FIRE</string>
+    <string name="home_dry_body">At home, unloaded. Par-time beeps with optional trigger-click detection and auto reps.</string>
+    <string name="home_dry_tag_safety">Safety check</string>
+    <string name="home_dry_tag_reps">Auto reps</string>
+    <string name="home_video_title">Score a video</string>
+    <string name="home_video_sub">Splits and hit factor on a match video</string>
+    <string name="quick_start_title">Quick start · %1$s</string>
+    <string name="quick_start_sub">%1$s · same setup as last time</string>
+    <string name="quick_start_live">Live</string>
+    <string name="quick_start_dry">Dry fire</string>
+    <string name="quick_start_go">Go</string>
+
+    <!-- Setup scaffold -->
+    <string name="setup_live_title">Live fire setup</string>
+    <string name="setup_dry_title">Dry fire setup</string>
+    <string name="step_safety">SAFETY</string>
+    <string name="step_hear">HEAR</string>
+    <string name="step_mode">MODE</string>
+    <string name="step_drill">DRILL</string>
+    <string name="step_go">GO</string>
+    <string name="cd_step_done">%1$s done</string>
+    <string name="action_skip">Skip</string>
+    <string name="action_next">NEXT</string>
+    <string name="change_setup">Change setup</string>
+
+    <!-- HEAR (g2) -->
+    <string name="hear_title">Let Thunderclap hear your shots</string>
+    <string name="hear_sub">Clip the phone to your belt or set it within a few feet of you, mic facing the line.</string>
+    <string name="hear_calibrate_label">FIRE 3 SHOTS TO CALIBRATE</string>
+    <string name="hear_progress">%1$d of 3 heard · sensitivity is set from the quietest shot</string>
+    <string name="hear_done">3 of 3 heard · sensitivity set to %1$d/10</string>
+    <string name="hear_start_over">Start over</string>
+    <string name="hear_where">Where are you shooting?</string>
+    <string name="hear_outdoor_sub">Open bay</string>
+    <string name="hear_indoor_sub">Echoes, lanes</string>
+    <string name="hear_fire_three">FIRE 3 SHOTS</string>
+    <plurals name="hear_fire_more">
+        <item quantity="one">FIRE ONE MORE</item>
+        <item quantity="other">FIRE %d MORE</item>
+    </plurals>
+    <string name="hear_no_mic_title">Microphone is off</string>
+    <string name="hear_no_mic_body">Live fire needs the microphone to hear your shots. Without it the timer only beeps: no shot times, no splits. Allow it, or tap Skip to set up the drill anyway.</string>
+    <string name="mic_failed_meter">The microphone could not be opened.</string>
+
+    <!-- DRILL (g3) -->
+    <string name="drill_step_title">Pick a drill</string>
+    <string name="drill_step_sub">Par time is your goal. You can change any of it later.</string>
+    <string name="drill_no_par_value" translatable="false">—</string>
+    <string name="drill_desc_bill">Draw and fire 6 rounds on one target at 7 yd.</string>
+    <string name="drill_desc_fast">2 to the head box, reload, 4 to the body.</string>
+    <string name="drill_desc_elpres">Turn, 2 on each of 3 targets, reload, repeat.</string>
+    <string name="drill_desc_moz">2 to the body, 1 to the head.</string>
+    <string name="drill_desc_draw">Draw and press one clean shot. Made for dry fire with auto reps.</string>
+    <string name="drill_desc_free">No par, stops %1$d s after your last shot.</string>
+    <plurals name="tag_shots">
+        <item quantity="one">%d SHOT</item>
+        <item quantity="other">%d SHOTS</item>
+    </plurals>
+    <string name="tag_any">ANY</string>
+    <string name="tag_random_start">RANDOM START</string>
+    <string name="tag_fixed_start">FIXED START</string>
+    <string name="tag_instant_start">INSTANT START</string>
+    <string name="tag_reload">RELOAD</string>
+    <string name="tag_auto_reps">AUTO REPS</string>
+    <string name="drill_build_own">Build your own drill</string>
+
+    <!-- GO (g4) -->
+    <string name="go_title">Ready on the line</string>
+    <string name="go_title_dry">Ready to dry fire</string>
+    <string name="go_row_drill">Drill</string>
+    <string name="go_row_par">Par</string>
+    <string name="go_row_beep">Start beep</string>
+    <string name="go_row_detection">Detection</string>
+    <string name="go_row_reps">Reps</string>
+    <string name="go_edit">Edit</string>
+    <string name="go_test">Test</string>
+    <string name="go_par_value">%1$s s</string>
+    <string name="go_par_none">None</string>
+    <string name="go_beep_value">%1$s · %2$d%%</string>
+    <string name="go_calibrated">%1$s · calibrated %2$d/10</string>
+    <string name="go_sensitivity">%1$s · sensitivity %2$d/10</string>
+    <string name="go_click_detection">Click detection</string>
+    <string name="go_par_only">Par beeps only</string>
+    <string name="go_reps_auto">Auto-repeat · %1$d s rest</string>
+    <string name="go_reps_manual">One at a time</string>
+    <string name="go_hint_lead">"Press Start, then "</string>
+    <string name="go_hint_em">wait for the beep</string>
+    <string name="go_hint_tail">.</string>
+    <plurals name="go_stops_after_shots">
+        <item quantity="one">The timer stops after %d shot.</item>
+        <item quantity="other">The timer stops after %d shots.</item>
+    </plurals>
+    <string name="go_stops_after_silence">The timer stops after %1$d s of silence.</string>
+    <string name="go_stops_after_par">Each rep ends at the last par beep.</string>
+    <string name="go_tip">Next time, Quick start on the home screen skips straight here.</string>
+
+    <!-- SAFETY (g5) -->
+    <string name="safety_title">Make it safe first</string>
+    <string name="safety_sub">Check each one. You\'ll be asked again at the start of every dry-fire session.</string>
+    <string name="safety_unloaded">Gun is unloaded</string>
+    <string name="safety_unloaded_sub">Magazine out, chamber checked by look and feel.</string>
+    <string name="safety_no_ammo">No ammo in the room</string>
+    <string name="safety_no_ammo_sub">All live rounds in another room.</string>
+    <string name="safety_backstop">Safe backstop</string>
+    <string name="safety_backstop_sub">A target you could stop a round with, if you were wrong.</string>
+    <string name="safety_warning">When you\'re done, say \"dry fire is over\" out loud before you reload.</string>
+    <string name="safety_progress">%1$d OF 3 CHECKED</string>
+
+    <!-- MODE (g6) -->
+    <string name="mode_title">How should reps end?</string>
+    <string name="mode_sub">Click detection times you to the trigger break. Par only just beeps, no mic.</string>
+    <string name="mode_click">Detect the trigger click</string>
+    <string name="mode_click_sub">Audible striker or hammer fall. Phone within arm\'s reach.</string>
+    <string name="mode_par">Par beeps only</string>
+    <string name="mode_par_sub">Start beep, par beep. Beat the second beep.</string>
+    <string name="mode_test_label">DRY-FIRE A CLICK TO TEST</string>
+    <string name="mode_heard">HEARD</string>
+    <string name="mode_waiting">Waiting for a click · sensitivity %1$d/10</string>
+    <string name="mode_heard_at">Click heard at −%1$d dB · sensitivity set to %2$d/10</string>
+    <string name="mode_auto_repeat">Auto-repeat</string>
+    <string name="mode_auto_repeat_sub">Next rep after %1$d s rest</string>
+    <string name="mode_auto_repeat_off">Press Next rep for each rep</string>
+
+    <!-- Run / result (g7) -->
+    <string name="mode_pill">%1$s · %2$s</string>
+    <string name="action_next_string">NEXT STRING</string>
+    <string name="best_today">Best of today.</string>
+    <string name="best_today_body">%1$s faster than string %2$d. Try par %3$s?</string>
+    <string name="best_today_set">Set</string>
+    <string name="par_set_toast">Par set to %1$s</string>
+    <string name="what_next">What next?</string>
+    <string name="next_run_again">Run it again</string>
+    <string name="next_see_splits">See splits</string>
+    <string name="next_change_drill">Change drill</string>
+    <string name="next_end_session">End session</string>
+    <string name="stop_confirm_title">Stop this string?</string>
+    <string name="stop_confirm_body">Shots heard so far are kept.</string>
+    <string name="stop_confirm_stop">Stop</string>
+    <string name="stop_confirm_keep">Keep going</string>
+    <string name="dry_over_title">Dry fire is over</string>
+    <string name="dry_over_body">Dry fire is over. Say it out loud before you reload.</string>
+    <string name="dry_over_ok">OK</string>
+
+    <!-- Settings: Dry fire + setup -->
+    <string name="section_dry_fire">DRY FIRE</string>
+    <string name="setting_safety_checklist">Dry-fire safety checklist</string>
+    <string name="setting_safety_checklist_sub">Ask the three safety checks at the start of every dry-fire session</string>
+    <string name="setting_dry_over">Dry fire is over reminder</string>
+    <string name="setting_dry_over_sub">Remind me to say it out loud when a dry session ends</string>
+    <string name="section_setup">SETUP</string>
+    <string name="setting_show_steps">Show setup steps again</string>
+    <string name="setting_show_steps_sub">Walk through every step the next time you pick live or dry fire</string>
+    <string name="setting_show_steps_done">Setup steps will show again</string>
+</resources>

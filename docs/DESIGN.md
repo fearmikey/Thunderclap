@@ -20,7 +20,7 @@ preview, Transformer + Effect for overlay export). Persistence: SharedPreference
 | Timer | `timer/` | ViewModel driving `TimerMachine` with one monotonic clock; owns the engine lifecycle. |
 | Data | `data/` | settings, drills, sessions (JSON), CSV export via `CreateDocument`. |
 | Video | `video/` | decode audio track (MediaExtractor + MediaCodec -> mono float), analyze with `StringAnalyzer`, preview with ExoPlayer + Compose overlay, export with Transformer + `OverlayEffect` (`CanvasOverlay`) drawing the same HUD. |
-| UI | `ui/` | timer, drill setup, beep & detection, history/review, video analysis, overlay/export. |
+| UI | `ui/` | home (mode picker), guided setup, timer, drill setup, beep & detection, history/review, video analysis, overlay/export. |
 
 ## Timing accuracy
 Shot time = (sample index of the shot onset - sample index of the start beep onset) / sample rate.
@@ -43,8 +43,38 @@ after the beep (human reaction floor).
   beep (its echo). String end: a gap over 4 s always ends it; a gap over 1 s (movement, reload) only continues
   when the next shot is within 4 dB of the string's median peak. Every marker stays editable.
 
+## Guided live/dry flow
+Approved by the owner (Dec 19, 2026), mockups `docs/design/guided/` (Guided.html, g1-g7).
+- **Home** (g1): "What are you shooting today?" with LIVE FIRE (orange) and DRY FIRE (cyan) cards, a "Score a video"
+  row and a Quick start card (last mode + its last drill; shown once that mode's setup was completed). The mode is
+  chosen here; the timer screen no longer has a LIVE/DRY switch and shows the mode as a pill. Each mode keeps its own
+  last drill (`lastLiveDrillId` / `lastDryDrillId`).
+- **Steps** (`core/Guided.kt` `SetupFlow`): live HEAR · DRILL · GO, dry SAFETY · MODE · DRILL · GO. The first visit
+  per mode walks every step; START on GO marks the mode's setup done, after which the mode card and Quick start go
+  straight to GO ("Change setup" walks the steps again, "Edit" jumps to DRILL). Dry fire still opens on SAFETY first
+  while the checklist setting is on. System back walks back a step; leaving the first step returns Home.
+- **HEAR** (g2): live meter, 3 pips filled by the first 3 hits at full sensitivity, sensitivity from the quietest
+  (`DetectionConfig.sensitivityForPeak`, same as the calibration dialog), Outdoor/Indoor sets the live preset, Skip.
+  The microphone permission is asked here with the rationale; without it the card explains that live fire would
+  only beep and Skip continues.
+- **MODE** (g6): click detection (test meter; the sensitivity comes from the quietest test click within 12 dB of the
+  loudest, `ClickTest`, so echoes can't push it to 10) or par beeps only (`Drill.clickDetection = false`), auto-repeat
+  and rest. The choice is written to the drill and carried to a drill picked on the next step.
+- **DRILL** (g3): every drill as a card (name, last par, description for unchanged presets or the generated summary,
+  tags), the selected one scrolled into view; "Build your own drill" opens the drill editor.
+- **GO** (g4): drill, par, start beep (with Test), detection (preset + calibrated or plain sensitivity), dry reps; a
+  big round START (160 dp on short screens). START replaces the back stack with Home + Timer.
+- **After a string** (g7): "What next?" 2x2 (Run it again, See splits = review, Change drill = DRILL then GO, End
+  session) and, when the latest string beats every earlier string of the session and the drill's par, "Best of today"
+  with a par suggestion rounded down to 0.05 s (`ParSuggest`; Set changes the drill's last par).
+- **Leaving**: back from the timer returns Home (asking first while a string runs). Live fire keeps the session, so
+  Quick start continues it; End session starts a new one. Ending or leaving a dry session shows "Dry fire is over.
+  Say it out loud before you reload." unless switched off.
+- **Settings**: Beep & detection > Dry fire (safety checklist, dry fire is over reminder; both default on) and
+  Setup > Show setup steps again (clears both modes' done flags).
+
 ## Video analysis flow
-1. Timer screen top bar "Score a video" (no session, drill or par needed), or Review -> "Analyze video" (passes the
+1. Home screen "Score a video" (no session, drill or par needed), or Review -> "Analyze video" (passes the
    drill's par) -> photo picker (`PickVisualMedia(VideoOnly)`, no permission).
 2. Decode audio, find beep candidates; first one preselected, "Change" cycles candidates or lets the user
    drag the BEEP marker. Shots detected from the beep to the next beep / end of clip.

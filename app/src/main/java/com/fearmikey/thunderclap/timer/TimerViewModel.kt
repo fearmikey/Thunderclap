@@ -14,6 +14,7 @@ import com.fearmikey.thunderclap.core.DetectionPreset
 import com.fearmikey.thunderclap.core.Drill
 import com.fearmikey.thunderclap.core.DrillPresets
 import com.fearmikey.thunderclap.core.FireMode
+import com.fearmikey.thunderclap.core.withLastPar
 import com.fearmikey.thunderclap.data.AppSettings
 import com.fearmikey.thunderclap.data.BeepSettings
 import com.fearmikey.thunderclap.data.DrillStore
@@ -157,21 +158,58 @@ class TimerViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- settings ----
 
-    fun setFireMode(m: FireMode) { if (!engine.isRunning) settingsStore.update { it.copy(fireMode = m) } }
+    /** Home screen mode pick: switches the fire mode and brings that mode's last drill back. */
+    fun enterMode(m: FireMode) { if (!engine.isRunning) settingsStore.update { it.enterMode(m) } }
 
-    fun selectDrill(id: String) {
+    /** Selects a drill for the current fire mode (the mode comes from the home screen, not the drill). */
+    fun selectDrill(id: String, edit: ((Drill) -> Drill)? = null) {
         val d = drillStore.get(id) ?: return
-        settingsStore.update { it.copy(lastDrillId = id, fireMode = d.fireMode) }
+        // Dry-fire setup carries the MODE step's choice (click detection, auto-repeat) over to the picked drill.
+        if (edit != null) edit(d).let { if (it != d) drillStore.save(it) }
+        settingsStore.update { it.withLastDrill(id) }
     }
 
     fun saveDrill(d: Drill) {
         drillStore.save(d)
-        settingsStore.update { it.copy(lastDrillId = d.id, fireMode = d.fireMode) }
+        settingsStore.update { it.withLastDrill(d.id) }
     }
+
+    /** Edits the selected drill in place (dry-fire MODE step, par suggestion). */
+    fun updateDrill(f: (Drill) -> Drill) {
+        val cur = drill.value
+        val next = f(cur)
+        if (next != cur) saveDrill(next)
+    }
+
+    /** "Try par 1.90?" -> Set: the drill's last par becomes [ms]. */
+    fun setLastPar(ms: Long) = updateDrill { it.withLastPar(ms) }
 
     fun deleteDrill(id: String) {
         drillStore.delete(id)
-        if (settings.value.lastDrillId == id) settingsStore.update { it.copy(lastDrillId = drills.value.first().id) }
+        if (settings.value.lastDrillId == id) settingsStore.update { it.withLastDrill(drills.value.first().id) }
+    }
+
+    // ---- guided setup ----
+
+    /** START on GO: this mode's setup counts as done and Quick start offers it from now on. */
+    fun completeSetup(m: FireMode) = settingsStore.update {
+        if (m == FireMode.LIVE) it.copy(liveSetupDone = true, quickStartMode = m) else it.copy(drySetupDone = true, quickStartMode = m)
+    }
+
+    /** Settings: "Show setup steps again". */
+    fun resetSetupSteps() = settingsStore.update { it.copy(liveSetupDone = false, drySetupDone = false) }
+
+    fun setDrySafetyChecklist(on: Boolean) = settingsStore.update { it.copy(drySafetyChecklist = on) }
+    fun setDryOverReminder(on: Boolean) = settingsStore.update { it.copy(dryOverReminder = on) }
+
+    /** Calibration result from the HEAR step or the dry test click: keeps the preset, sets the sensitivity. */
+    fun setCalibratedSensitivity(m: FireMode, sensitivity: Int) = settingsStore.update {
+        it.withDetection(it.preset(m), it.detection(m).copy(sensitivity = sensitivity.coerceIn(1, 10)), m, calibrated = true)
+    }
+
+    /** Outdoor/Indoor on the HEAR step. */
+    fun setLivePreset(p: DetectionPreset) = settingsStore.update {
+        if (it.livePreset == p) it else it.withDetection(p, DetectionConfig.preset(p, it.liveDetection), FireMode.LIVE)
     }
 
     fun updateBeep(f: (BeepSettings) -> BeepSettings) = settingsStore.update { it.copy(beep = f(it.beep)) }

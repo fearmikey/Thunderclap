@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Thunderclap — Shot Timer UI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&display=block" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,500,0..1,0&display=block" rel="stylesheet">
+<style>
+:root{
+  --bg:#0C0D0F; --s1:#15171A; --s2:#1D2024; --s3:#262A2F; --line:#2B3036;
+  --ink:#F3F1EC; --mut:#8E939A; --dim:#5D6268;
+  --acc:#FF6A1A; --acc2:#FF8A45; --accbg:rgba(255,106,26,.12);
+  --dry:#35C8E0; --drybg:rgba(53,200,224,.12);
+  --good:#58D27A; --goodbg:rgba(88,210,122,.12);
+  --bad:#FF5148; --badbg:rgba(255,81,72,.12);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#050506;font-family:Barlow,sans-serif;color:var(--ink);padding:40px;display:flex;gap:40px;flex-wrap:wrap}
+.ms{font-family:'Material Symbols Rounded';font-weight:500;font-size:24px;line-height:1;font-variation-settings:'FILL' 0;user-select:none}
+.ms.f{font-variation-settings:'FILL' 1}
+.num{font-family:'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.lbl{font-family:'Barlow Condensed';font-weight:600;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--mut)}
+
+.phone{width:412px;height:915px;background:var(--bg);position:relative;overflow:hidden;display:flex;flex-direction:column}
+.status{height:32px;display:flex;align-items:center;justify-content:space-between;padding:0 22px 0 26px;font-size:13px;font-weight:600;color:var(--ink);flex:none}
+.status .r{display:flex;gap:6px;align-items:center}
+.status .ms{font-size:16px}
+.navbar{height:22px;flex:none;display:flex;justify-content:center;align-items:center}
+.navbar i{width:108px;height:4px;border-radius:2px;background:#9a9a9a;opacity:.7}
+
+.appbar{height:56px;flex:none;display:flex;align-items:center;padding:0 12px 0 20px;gap:8px}
+.brand{display:flex;align-items:center;gap:6px;font-family:'Barlow Condensed';font-weight:700;font-size:21px;letter-spacing:.08em;white-space:nowrap}
+.brand svg{width:22px;height:22px}
+.sp{flex:1}
+.iconbtn{width:44px;height:44px;border-radius:22px;display:grid;place-items:center;color:var(--ink)}
+.seg{display:flex;background:var(--s1);border:1px solid var(--line);border-radius:12px;padding:3px;gap:2px}
+.seg b{font-family:'Barlow Condensed';font-weight:700;font-size:14px;letter-spacing:.12em;padding:7px 12px;border-radius:9px;color:var(--mut);display:flex;align-items:center;gap:5px}
+.seg b.on{background:var(--acc);color:#140800}
+.seg.dry b.on{background:var(--dry);color:#021216}
+.seg b .ms{font-size:16px}
+
+.content{flex:1;padding:0 16px;display:flex;flex-direction:column;min-height:0}
+.card{background:var(--s1);border:1px solid var(--line);border-radius:18px}
+
+/* drill card */
+.drill{display:flex;align-items:center;padding:12px 10px 12px 16px;gap:12px}
+.drill .t{font-weight:600;font-size:17px}
+.drill .m{font-size:13px;color:var(--mut);margin-top:2px}
+.drill .m em{font-style:normal;color:var(--ink)}
+
+/* hero */
+.hero{padding:18px 4px 6px}
+.hero .top{display:flex;align-items:center;justify-content:space-between}
+.pill{font-family:'Barlow Condensed';font-weight:700;font-size:13px;letter-spacing:.08em;padding:5px 10px;border-radius:8px;display:inline-flex;gap:5px;align-items:center}
+.pill .ms{font-size:16px}
+.pill.good{background:var(--goodbg);color:var(--good)}
+.pill.bad{background:var(--badbg);color:var(--bad)}
+.pill.acc{background:var(--accbg);color:var(--acc)}
+.pill.dry{background:var(--drybg);color:var(--dry)}
+.big{font-weight:600;font-size:150px;line-height:.86;margin-top:8px;letter-spacing:-.01em}
+.big small{font-size:46px;color:var(--mut);font-weight:500;margin-left:6px;letter-spacing:0}
+
+.stats{display:grid;grid-template-columns:repeat(3,1fr);margin-top:16px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.stats>div{padding:10px 4px 10px 0}
+.stats>div+div{padding-left:14px;border-left:1px solid var(--line)}
+.stats .v{font-size:30px;font-weight:600;line-height:1.05;margin-top:2px}
+
+/* timeline */
+.tl{position:relative;height:46px;margin:14px 2px 4px}
+.tl .rail{position:absolute;left:0;right:0;top:18px;height:4px;border-radius:2px;background:var(--s3)}
+.tl .fill{position:absolute;left:0;top:18px;height:4px;border-radius:2px;background:linear-gradient(90deg,var(--acc),var(--acc2))}
+.tl .tick{position:absolute;top:11px;width:3px;height:18px;border-radius:2px;background:var(--ink);transform:translateX(-50%)}
+.tl .par{position:absolute;top:4px;height:32px;width:2px;background:var(--good);transform:translateX(-50%)}
+.tl .par span{position:absolute;top:-2px;left:6px;font-family:'Barlow Condensed';font-weight:700;font-size:12px;color:var(--good);letter-spacing:.08em;white-space:nowrap}
+.tl .ax{position:absolute;top:32px;font-size:11px;color:var(--dim);font-family:'Barlow Condensed';font-weight:600}
+
+/* splits */
+.splits{margin-top:8px}
+.splits .h,.splits .r{display:grid;grid-template-columns:40px 1fr 64px 64px;align-items:center;column-gap:10px}
+.splits .h{padding:0 4px 6px}
+.splits .h span:nth-child(n+3){text-align:right}
+.splits .r{height:37px;padding:0 4px;border-top:1px solid var(--line)}
+.splits .r .n{font-family:'Barlow Condensed';font-weight:600;color:var(--mut);font-size:16px}
+.splits .r .bar{height:6px;border-radius:3px;background:var(--s3);position:relative;overflow:hidden}
+.splits .r .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--ink);opacity:.85}
+.splits .r .bar i.best{background:var(--good);opacity:1}
+.splits .r .bar i.first{background:var(--acc);opacity:1}
+.splits .r .v{text-align:right;font-size:21px;font-weight:600}
+.splits .r .c{text-align:right;font-size:18px;color:var(--mut);font-weight:500}
+
+/* bottom actions */
+.actions{flex:none;display:flex;align-items:center;gap:14px;padding:12px 20px 14px}
+.round{width:60px;height:60px;border-radius:30px;background:var(--s2);border:1px solid var(--line);display:grid;place-items:center;flex:none}
+.go{flex:1;height:76px;border-radius:38px;background:var(--acc);color:#160900;display:flex;align-items:center;justify-content:center;gap:10px;font-family:'Barlow Condensed';font-weight:700;font-size:26px;letter-spacing:.18em;box-shadow:0 10px 30px -10px rgba(255,106,26,.55)}
+.go .ms{font-size:32px}
+.go.stop{background:transparent;color:var(--ink);border:2px solid var(--ink);box-shadow:none}
+.go.dry{background:var(--dry);color:#021216;box-shadow:0 10px 30px -10px rgba(53,200,224,.5)}
+.cap{display:block;text-align:center;font-size:11px;color:var(--mut);margin-top:4px;font-weight:600;letter-spacing:.04em}
+
+/* running */
+.runhead{display:flex;align-items:center;gap:8px;padding:10px 4px 0}
+.dot{width:10px;height:10px;border-radius:5px;background:var(--acc);box-shadow:0 0 0 6px rgba(255,106,26,.18)}
+.runbig{font-size:196px;font-weight:600;line-height:.85;margin:22px 0 0 -4px;color:var(--ink)}
+.runbig small{font-size:58px;color:var(--mut);font-weight:500}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:22px}
+.kv .card{padding:14px 16px}
+.kv .v{font-size:58px;font-weight:600;line-height:.95;margin-top:4px}
+.meter{padding:14px 16px;margin-top:12px}
+.meter .bars{display:flex;align-items:flex-end;gap:3px;height:64px;margin-top:10px;position:relative}
+.meter .bars i{flex:1;background:var(--s3);border-radius:2px}
+.meter .bars i.hot{background:var(--acc)}
+.meter .thr{position:absolute;left:0;right:0;border-top:2px dashed var(--ink);opacity:.8}
+.meter .thr span{position:absolute;right:0;top:-20px;font-family:'Barlow Condensed';font-weight:700;font-size:12px;letter-spacing:.08em;background:var(--bg);padding:0 4px}
+
+/* dry ring */
+.ringwrap{position:relative;width:300px;height:300px;margin:18px auto 0}
+.ringwrap svg{position:absolute;inset:0}
+.ringwrap .in{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ringwrap .in .t{font-size:104px;font-weight:600;line-height:.9}
+.reps .r{display:grid;grid-template-columns:62px 1fr 70px 30px;align-items:center;height:40px;border-top:1px solid var(--line);padding:0 4px}
+.reps .r .t{font-size:22px;font-weight:600;text-align:right}
+.reps .r .d{font-size:14px;color:var(--mut)}
+
+/* settings */
+.sh{display:flex;align-items:center;gap:6px;padding:0 4px;margin:18px 0 8px}
+.row{padding:14px 16px;display:flex;align-items:center;gap:12px}
+.row+.row{border-top:1px solid var(--line)}
+.row .k{font-size:16px;font-weight:500}
+.row .s{font-size:13px;color:var(--mut);margin-top:1px}
+.row .val{font-family:'Barlow Condensed';font-weight:600;font-size:22px;font-variant-numeric:tabular-nums}
+.row.col{flex-direction:column;align-items:stretch}
+.row.col .hd{display:flex;align-items:baseline;justify-content:space-between}
+.slider{position:relative;height:28px;margin-top:8px}
+.slider .rl{position:absolute;left:0;right:0;top:12px;height:4px;border-radius:2px;background:var(--s3)}
+.slider .fl{position:absolute;top:12px;height:4px;border-radius:2px;background:var(--acc)}
+.slider .th{position:absolute;top:4px;width:20px;height:20px;border-radius:10px;background:var(--ink);transform:translateX(-50%);box-shadow:0 0 0 5px rgba(255,106,26,.22)}
+.slider .tk{position:absolute;top:30px;font-size:11px;color:var(--dim);font-family:'Barlow Condensed';font-weight:600;transform:translateX(-50%);white-space:nowrap}
+.toggle{width:46px;height:28px;border-radius:14px;background:var(--s3);position:relative;flex:none}
+.toggle::after{content:'';position:absolute;top:4px;left:4px;width:20px;height:20px;border-radius:10px;background:var(--mut)}
+.toggle.on{background:var(--acc)}
+.toggle.on::after{left:22px;background:#160900}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{white-space:nowrap;font-size:14px;font-weight:600;padding:8px 12px;border-radius:10px;border:1px solid var(--line);color:var(--ink);display:inline-flex;gap:6px;align-items:center;background:var(--s1)}
+.chip.on{background:var(--accbg);border-color:rgba(255,106,26,.6);color:var(--acc)}
+.chip .ms{font-size:17px}
+.segw{display:grid;grid-template-columns:repeat(3,1fr);background:var(--s2);border-radius:12px;padding:3px;margin-top:10px}
+.segw b{text-align:center;font-weight:600;font-size:14px;padding:9px 0;border-radius:9px;color:var(--mut)}
+.segw b.on{background:var(--ink);color:var(--bg)}
+.parrow{display:flex;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid var(--line)}
+.parrow .badge{width:30px;height:30px;border-radius:9px;background:var(--goodbg);color:var(--good);display:grid;place-items:center;font-family:'Barlow Condensed';font-weight:700;font-size:15px}
+.btn2{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:15px;padding:11px 16px;border-radius:12px;background:var(--s2);border:1px solid var(--line)}
+.btn2.acc{background:var(--acc);color:#160900;border-color:var(--acc)}
+.topbar2{height:56px;display:flex;align-items:center;gap:6px;padding:0 12px 0 6px;flex:none}
+.topbar2 h1{font-size:20px;font-weight:600}
+.scroll{flex:1;overflow:hidden;padding:0 16px}
+
+/* review */
+.wave{height:120px;position:relative;margin:14px 0 4px}
+.wave canvas{width:100%;height:100%}
+.mk{position:absolute;top:-2px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center}
+.mk b{font-family:'Barlow Condensed';font-weight:700;font-size:12px;width:20px;height:20px;border-radius:10px;background:var(--acc);color:#160900;display:grid;place-items:center}
+.mk i{width:2px;height:104px;background:var(--acc);opacity:.55}
+.mk.x{top:auto;bottom:-2px;flex-direction:column-reverse}.mk.x i{height:30px}.mk.x b{background:var(--s3);color:var(--mut);border:1px dashed var(--mut)}
+.mk.x i{background:var(--mut);opacity:.5}
+.strs .r{display:grid;grid-template-columns:34px 1fr 62px 62px 70px;align-items:center;height:46px;border-top:1px solid var(--line);padding:0 4px;column-gap:6px}
+.strs .r .n{font-family:'Barlow Condensed';color:var(--mut);font-weight:600;font-size:16px}
+.strs .r .t{font-size:24px;font-weight:600}
+.strs .r .x{font-size:17px;color:var(--mut);text-align:right}
+.strs .r.sel{background:var(--s1);border-radius:12px;border-top-color:transparent}
+.strs .r.sel + .r{border-top-color:transparent}
+
+#s5 .row{padding:10px 16px}#s5 .sh{margin:10px 0 6px}#s5 #bars5{height:44px!important}
+
+/* video analysis */
+.vid{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;container-type:inline-size;background:#000;flex:none}
+.vid svg.scene{position:absolute;inset:0;width:100%;height:100%;filter:saturate(.85) contrast(1.05)}
+.vid .vig{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 45%,transparent 55%,rgba(0,0,0,.45))}
+.hud{position:absolute;inset:0;font-family:'Barlow Condensed';color:#fff}
+.hud .tp{position:absolute;left:3cqw;top:4cqw;background:rgba(10,11,13,.74);border-radius:1.4cqw;padding:1.2cqw 2cqw 1.4cqw}
+.hud .tp .brandx{display:flex;align-items:center;gap:.6cqw;font-weight:700;font-size:1.5cqw;letter-spacing:.14em;color:#c9c6bf}
+.hud .tp .brandx svg{width:1.8cqw;height:1.8cqw}
+.hud .tp .t{font-weight:600;font-size:8.5cqw;line-height:.9;font-variant-numeric:tabular-nums;margin-top:.4cqw}
+.hud .tp .sh2{font-weight:700;font-size:1.9cqw;letter-spacing:.1em;color:#FF6A1A;margin-top:.5cqw}
+.hud .tp .pb{display:inline-block;font-weight:700;font-size:1.7cqw;letter-spacing:.08em;color:#58D27A;background:rgba(88,210,122,.16);border-radius:.6cqw;padding:.3cqw .8cqw;margin-top:.7cqw}
+.hud .sl{position:absolute;right:3cqw;top:4cqw;background:rgba(10,11,13,.74);border-radius:1.4cqw;padding:.9cqw .9cqw;min-width:15cqw}
+.hud .sl div{display:flex;justify-content:space-between;gap:2cqw;font-weight:600;font-size:2.5cqw;line-height:1;padding:.6cqw 1cqw;border-radius:.7cqw;font-variant-numeric:tabular-nums}
+.hud .sl div span:first-child{color:#8E939A}
+.hud .sl div.cur{background:#FF6A1A;color:#160900}
+.hud .sl div.cur span:first-child{color:#160900;opacity:.7}
+.hud .bt{position:absolute;left:3cqw;right:3cqw;bottom:4cqw;height:3cqw;background:rgba(10,11,13,.6);border-radius:1.5cqw}
+.hud .bt .r{position:absolute;left:1.5cqw;right:1.5cqw;top:1.3cqw;height:.45cqw;background:rgba(255,255,255,.25);border-radius:.3cqw}
+.hud .bt .f{position:absolute;left:0;top:0;bottom:0;background:#FF6A1A;border-radius:.3cqw}
+.hud .bt .k{position:absolute;top:-.6cqw;width:.45cqw;height:1.6cqw;background:#fff;border-radius:.2cqw;transform:translateX(-50%)}
+.hud .bt .p{position:absolute;top:-1cqw;width:.35cqw;height:2.4cqw;background:#58D27A;transform:translateX(-50%)}
+.vctl{position:absolute;left:0;right:0;bottom:0;height:34px;display:flex;align-items:center;gap:8px;padding:0 10px;background:linear-gradient(transparent,rgba(0,0,0,.7));font-size:12px;font-weight:600}
+.vctl .ms{font-size:22px}
+.dstat{display:flex;align-items:center;gap:12px;padding:12px 14px}
+.dstat .ic{width:36px;height:36px;border-radius:12px;background:var(--goodbg);color:var(--good);display:grid;place-items:center;flex:none}
+.vwave{position:relative;height:96px;margin:8px 0 4px}
+.vwave canvas{width:100%;height:100%}
+.vm{position:absolute;top:0;bottom:0;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center}
+.vm b{font-family:'Barlow Condensed';font-weight:700;font-size:11px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--acc);color:#160900;display:grid;place-items:center}
+.vm i{flex:1;width:2px;background:var(--acc);opacity:.6}
+.vm.beep b{background:var(--ink);color:var(--bg);letter-spacing:.08em;padding:0 6px}
+.vm.beep i{background:var(--ink);opacity:.8}
+.vm.ph i{background:#fff;opacity:1;width:2px}
+.vm.ph b{background:transparent}
+.schips{display:flex;gap:6px;overflow:hidden}
+.schip{flex:none;display:flex;flex-direction:column;align-items:center;padding:6px 10px;border-radius:10px;background:var(--s1);border:1px solid var(--line)}
+.schip .a{font-family:'Barlow Condensed';font-weight:700;font-size:11px;color:var(--mut);letter-spacing:.1em}
+.schip .b{font-family:'Barlow Condensed';font-weight:600;font-size:20px;font-variant-numeric:tabular-nums}
+.schip.cur{border-color:rgba(255,106,26,.7);background:var(--accbg)}
+.schip.cur .b{color:var(--acc)}
+.grid4{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:92px;height:56px;padding:5px;border-radius:10px;background:var(--s2);flex:none}
+.grid4 i{border-radius:5px;background:var(--s3)}
+.grid4 i.on{background:var(--acc)}
+.prog{height:6px;border-radius:3px;background:var(--s3);overflow:hidden;margin-top:10px}
+.prog i{display:block;height:100%;width:62%;background:var(--acc);border-radius:3px}
+.land{width:915px;height:412px;background:#000;position:relative;overflow:hidden}
+/* icon */
+#icon{width:512px;height:512px;background:transparent;display:grid;place-items:center}
+.board{display:flex;gap:28px}
+</style>
+
+<style>
+.stepper{display:flex;align-items:center;gap:6px;padding:4px 20px 10px}
+.stepper .st{display:flex;align-items:center;gap:6px;font-family:'Barlow Condensed';font-weight:700;font-size:13px;letter-spacing:.1em;color:var(--dim)}
+.stepper .st b{width:22px;height:22px;border-radius:11px;display:grid;place-items:center;border:1.5px solid var(--line);font-size:12px}
+.stepper .st.done{color:var(--mut)} .stepper .st.done b{background:var(--s3);border-color:var(--s3);color:var(--ink)}
+.stepper .st.on{color:var(--ink)} .stepper .st.on b{background:var(--acc);border-color:var(--acc);color:#160900}
+.dryc .stepper .st.on b{background:var(--dry);border-color:var(--dry);color:#021216}
+.stepper i{flex:1;height:2px;background:var(--line);border-radius:1px}
+.stepper i.done{background:var(--s3)}
+h2.q{font-size:30px;font-weight:600;line-height:1.1;padding:6px 4px 4px;letter-spacing:-.005em}
+p.sub{font-size:15px;color:var(--mut);padding:0 4px;line-height:1.35}
+.mode{position:relative;border-radius:22px;padding:18px 18px 16px;border:1px solid var(--line);background:var(--s1);overflow:hidden}
+.mode .ic{width:48px;height:48px;border-radius:15px;display:grid;place-items:center}
+.mode .ic .ms{font-size:28px}
+.mode h3{font-family:'Barlow Condensed';font-weight:700;font-size:30px;letter-spacing:.06em;margin-top:12px}
+.mode p{font-size:14px;color:var(--mut);margin-top:2px;line-height:1.35}
+.mode .tags{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap}
+.mode .tags span{font-size:12px;font-weight:600;padding:5px 9px;border-radius:8px;background:var(--s2);color:var(--ink)}
+.mode .go2{position:absolute;right:16px;top:18px;width:40px;height:40px;border-radius:20px;display:grid;place-items:center}
+.mode.live{border-color:rgba(255,106,26,.45);background:linear-gradient(160deg,rgba(255,106,26,.16),var(--s1) 55%)}
+.mode.live .ic,.mode.live .go2{background:var(--acc);color:#160900}
+.mode.dry{border-color:rgba(53,200,224,.4);background:linear-gradient(160deg,rgba(53,200,224,.13),var(--s1) 55%)}
+.mode.dry .ic,.mode.dry .go2{background:var(--dry);color:#021216}
+.mini{display:flex;align-items:center;gap:12px;padding:14px 16px}
+.mini .ic{width:40px;height:40px;border-radius:12px;background:var(--s2);display:grid;place-items:center;flex:none}
+.check{display:flex;gap:14px;align-items:flex-start;padding:15px 16px}
+.check+.check{border-top:1px solid var(--line)}
+.box{width:26px;height:26px;border-radius:8px;border:2px solid var(--line);flex:none;display:grid;place-items:center;margin-top:1px}
+.box.on{background:var(--dry);border-color:var(--dry);color:#021216}
+.box.on .ms{font-size:20px;font-variation-settings:'wght' 700}
+.check .k{font-size:16px;font-weight:600}
+.check .s{font-size:13px;color:var(--mut);margin-top:2px;line-height:1.35}
+.warn{display:flex;gap:10px;padding:12px 14px;border-radius:14px;background:rgba(255,81,72,.1);border:1px solid rgba(255,81,72,.35);font-size:13px;line-height:1.35;color:#ffb3ae}
+.warn .ms{color:var(--bad);font-size:20px}
+.opt{display:flex;gap:12px;align-items:center;padding:14px 16px;border-radius:16px;border:1.5px solid var(--line);background:var(--s1)}
+.opt.on{border-color:var(--acc);background:var(--accbg)}
+.dryc .opt.on{border-color:var(--dry);background:var(--drybg)}
+.radio{width:22px;height:22px;border-radius:11px;border:2px solid var(--dim);flex:none;position:relative}
+.opt.on .radio{border-color:var(--acc)} .opt.on .radio::after{content:'';position:absolute;inset:4px;border-radius:6px;background:var(--acc)}
+.dryc .opt.on .radio{border-color:var(--dry)} .dryc .opt.on .radio::after{background:var(--dry)}
+.opt .k{font-size:16px;font-weight:600} .opt .s{font-size:13px;color:var(--mut);margin-top:1px}
+.drillcard{padding:14px 16px;border-radius:16px;border:1.5px solid var(--line);background:var(--s1)}
+.drillcard.on{border-color:var(--acc);background:var(--accbg)}
+.drillcard .t{font-weight:600;font-size:17px;display:flex;justify-content:space-between;align-items:baseline}
+.drillcard .t .num{font-size:20px;color:var(--good)}
+.drillcard .d{font-size:13px;color:var(--mut);margin-top:3px;line-height:1.35}
+.drillcard .tg{display:flex;gap:6px;margin-top:8px}
+.drillcard .tg span{font-size:11px;font-weight:700;font-family:'Barlow Condensed';letter-spacing:.08em;padding:3px 7px;border-radius:6px;background:var(--s2);color:var(--mut)}
+.bottom{flex:none;padding:10px 20px 14px;display:flex;gap:12px;align-items:center}
+.cta{flex:1;height:60px;border-radius:30px;background:var(--acc);color:#160900;display:flex;align-items:center;justify-content:center;gap:8px;font-family:'Barlow Condensed';font-weight:700;font-size:21px;letter-spacing:.14em}
+.cta.dis{background:var(--s2);color:var(--dim)}
+.cta.dryb{background:var(--dry);color:#021216}
+.ghost{height:60px;padding:0 18px;border-radius:30px;display:flex;align-items:center;font-weight:600;color:var(--mut)}
+.meterbig{display:flex;align-items:flex-end;gap:3px;height:90px;position:relative;margin-top:12px}
+.meterbig i{flex:1;border-radius:2px;background:var(--s3)}
+.meterbig i.hot{background:var(--acc)}
+.shotpip{display:flex;gap:10px;justify-content:center;margin-top:14px}
+.shotpip span{width:54px;height:54px;border-radius:27px;border:2px dashed var(--line);display:grid;place-items:center;font-family:'Barlow Condensed';font-weight:700;font-size:18px;color:var(--dim)}
+.shotpip span.on{border:2px solid var(--acc);background:var(--accbg);color:var(--acc)}
+.ready{border-radius:22px;padding:18px;background:var(--s1);border:1px solid var(--line)}
+.ready .r{display:flex;justify-content:space-between;align-items:center;padding:11px 0;border-top:1px solid var(--line);font-size:15px}
+.ready .r:first-of-type{border-top:0}
+.ready .r span:first-child{color:var(--mut)}
+.ready .r b{font-weight:600}
+.ready .r .edit{color:var(--acc);font-size:13px;font-weight:600;margin-left:8px}
+.tip{display:flex;gap:12px;padding:14px 16px;border-radius:16px;background:var(--s1);border:1px solid var(--line);font-size:13px;color:var(--mut);line-height:1.4}
+.tip .ms{color:var(--ink)}
+.bigstart{width:200px;height:200px;border-radius:100px;margin:18px auto 0;background:var(--acc);color:#160900;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 0 0 14px rgba(255,106,26,.12),0 0 0 30px rgba(255,106,26,.05)}
+.bigstart .ms{font-size:56px}
+.bigstart b{font-family:'Barlow Condensed';font-weight:700;font-size:26px;letter-spacing:.18em;margin-top:-4px}
+.nexta{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.nexta .card{padding:14px;display:flex;gap:10px;align-items:center;font-weight:600;font-size:15px}
+</style>
+<style>.meterbig i.hotd{background:var(--dry)}</style></head>
+<body><div class="phone" id="g1"><div class="status"><span>9:30</span><span class="r"><span class="ms f">signal_cellular_alt</span><span class="ms f">wifi</span><span class="ms f">battery_5_bar</span></span></div>
+<div class="appbar"><div class="brand"><svg viewBox="0 0 24 24"><path d="M14 1.5 L5 13.5 H11 L9 22.5 L19 9.5 H13 L15.5 1.5Z" fill="#FF6A1A"/></svg>THUNDERCLAP</div><div class="sp"></div><div class="iconbtn"><span class="ms">history</span></div><div class="iconbtn"><span class="ms">settings</span></div></div>
+<div class="content">
+ <h2 class="q">What are you shooting today?</h2>
+ <p class="sub">Pick a mode. Thunderclap walks you through setup the first time.</p>
+ <div class="mode live" style="margin-top:16px"><div class="ic"><span class="ms f">local_fire_department</span></div><div class="go2"><span class="ms">arrow_forward</span></div>
+  <h3>LIVE FIRE</h3><p>At the range. Listens for your shots, gives splits, par times and a session log.</p>
+  <div class="tags"><span>Shot detection</span><span>Splits</span><span>Par beeps</span></div></div>
+ <div class="mode dry" style="margin-top:12px"><div class="ic"><span class="ms f">water_drop</span></div><div class="go2"><span class="ms">arrow_forward</span></div>
+  <h3>DRY FIRE</h3><p>At home, unloaded. Par-time beeps with optional trigger-click detection and auto reps.</p>
+  <div class="tags"><span>Safety check</span><span>Par beeps</span><span>Auto reps</span></div></div>
+ <div class="card mini" style="margin-top:12px"><div class="ic"><span class="ms" style="color:var(--acc)">video_library</span></div><div style="flex:1"><div style="font-weight:600;font-size:16px">Score a video</div><div style="font-size:13px;color:var(--mut)">Splits and hit factor on a match video</div></div><span class="ms" style="color:var(--mut)">chevron_right</span></div>
+ <div style="flex:1"></div>
+ <div class="card mini" style="margin-bottom:6px;border-style:dashed"><div class="ic"><span class="ms">bolt</span></div><div style="flex:1"><div style="font-weight:600;font-size:15px">Quick start · Bill Drill</div><div style="font-size:13px;color:var(--mut)">Live · same setup as yesterday</div></div><div class="btn2 acc" style="padding:8px 14px">Go</div></div>
+</div><div class="navbar"><i></i></div></div><div class="phone" id="g2"><div class="status"><span>9:31</span><span class="r"><span class="ms f">signal_cellular_alt</span><span class="ms f">wifi</span><span class="ms f">battery_5_bar</span></span></div>
+<div class="topbar2"><div class=iconbtn><span class=ms>arrow_back</span></div><h1>Live fire setup</h1><div class="sp"></div></div>
+<div class="stepper"><div class="st on"><b>1</b>HEAR</div><i class=""></i><div class="st "><b>2</b>DRILL</div><i class=""></i><div class="st "><b>3</b>GO</div></div>
+<div class="content">
+ <h2 class="q">Let Thunderclap hear your shots</h2>
+ <p class="sub">Clip the phone to your belt or set it within a few feet of you, mic facing the line.</p>
+ <div class="card" style="padding:14px 16px;margin-top:14px">
+  <div style="display:flex;justify-content:space-between;align-items:center"><span class="lbl">Fire 3 shots to calibrate</span><span class="pill acc"><span class="ms f">mic</span>LISTENING</span></div>
+  <div class="meterbig"><i class="" style="height:10%"></i><i class="" style="height:14%"></i><i class="" style="height:9%"></i><i class="" style="height:12%"></i><i class="hot" style="height:95%"></i><i class="" style="height:40%"></i><i class="" style="height:18%"></i><i class="" style="height:12%"></i><i class="" style="height:10%"></i><i class="" style="height:13%"></i><i class="" style="height:11%"></i><i class="hot" style="height:92%"></i><i class="" style="height:38%"></i><i class="" style="height:15%"></i><i class="" style="height:11%"></i><i class="" style="height:9%"></i><i class="" style="height:12%"></i><i class="" style="height:10%"></i><i class="" style="height:14%"></i><i class="" style="height:11%"></i><i class="" style="height:9%"></i><i class="" style="height:12%"></i><i class="" style="height:10%"></i><i class="" style="height:13%"></i><i class="" style="height:9%"></i><i class="" style="height:11%"></i><i class="" style="height:10%"></i><i class="" style="height:12%"></i><i class="" style="height:9%"></i><i class="" style="height:10%"></i><i class="" style="height:11%"></i><i class="" style="height:9%"></i><div style="position:absolute;left:0;right:0;bottom:60%;border-top:2px dashed var(--ink);opacity:.7"></div></div>
+  <div class="shotpip"><span class="on">1</span><span class="on">2</span><span>3</span></div>
+  <div style="text-align:center;font-size:13px;color:var(--mut);margin-top:10px">2 of 3 heard · sensitivity is set from the quietest shot</div>
+ </div>
+ <div style="font-weight:600;margin:16px 4px 8px">Where are you shooting?</div>
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+  <div class="opt on" style="padding:12px"><div class="radio"></div><div><div class="k">Outdoor</div><div class="s">Open bay</div></div></div>
+  <div class="opt" style="padding:12px"><div class="radio"></div><div><div class="k">Indoor</div><div class="s">Echoes, lanes</div></div></div>
+ </div>
+</div>
+<div class="bottom"><div class="ghost">Skip</div><div class="cta dis">FIRE ONE MORE</div></div><div class="navbar"><i></i></div></div><div class="phone" id="g3"><div class="status"><span>9:33</span><span class="r"><span class="ms f">signal_cellular_alt</span><span class="ms f">wifi</span><span class="ms f">battery_5_bar</span></span></div>
+<div class="topbar2"><div class=iconbtn><span class=ms>arrow_back</span></div><h1>Live fire setup</h1><div class="sp"></div></div>
+<div class="stepper"><div class="st done"><b><span class="ms" style="font-size:15px">check</span></b>HEAR</div><i class="done"></i><div class="st on"><b>2</b>DRILL</div><i class=""></i><div class="st "><b>3</b>GO</div></div>
+<div class="content">
+ <h2 class="q">Pick a drill</h2>
+ <p class="sub">Par time is your goal. You can change any of it later.</p>
+ <div style="display:flex;flex-direction:column;gap:10px;margin-top:14px">
+  <div class="drillcard on"><div class="t">Bill Drill<span class="num">2.00</span></div><div class="d">Draw and fire 6 rounds on one target at 7 yd.</div><div class="tg"><span>6 SHOTS</span><span>RANDOM START</span></div></div>
+  <div class="drillcard"><div class="t">F.A.S.T.<span class="num">5.00</span></div><div class="d">2 to the head box, reload, 4 to the body.</div><div class="tg"><span>6 SHOTS</span><span>RELOAD</span></div></div>
+  <div class="drillcard"><div class="t">El Presidente<span class="num">10.00</span></div><div class="d">Turn, 2 on each of 3 targets, reload, repeat.</div><div class="tg"><span>12 SHOTS</span><span>FIXED START</span></div></div>
+  <div class="drillcard"><div class="t">Free timer<span class="num" style="color:var(--mut)">—</span></div><div class="d">No par, stops 3 s after your last shot.</div><div class="tg"><span>ANY</span></div></div>
+ </div>
+ <div style="display:flex;align-items:center;gap:8px;color:var(--acc);font-weight:600;padding:14px 4px"><span class="ms">add</span>Build your own drill</div>
+</div>
+<div class="bottom"><div class="ghost">Back</div><div class="cta">NEXT<span class="ms">arrow_forward</span></div></div><div class="navbar"><i></i></div></div><div class="phone" id="g4"><div class="status"><span>9:34</span><span class="r"><span class="ms f">signal_cellular_alt</span><span class="ms f">wifi</span><span class="ms f">battery_5_bar</span></span></div>
+<div class="topbar2"><div class=iconbtn><span class=ms>arrow_back</span></div><h1>Live fire setup</h1><div class="sp"></div></div>
+<div class="stepper"><div class="st done"><b><span class="ms" style="font-size:15px">check</span></b>HEAR</div><i class="done"></i><div class="st done"><b><span class="ms" style="font-size:15px">check</span></b>DRILL</div><i class="done"></i><div class="st on"><b>3</b>GO</div></div>
+<div class="content">
+ <h2 class="q">Ready on the line</h2>
+ <div class="ready" style="margin-top:12px">
+  <div class="r"><span>Drill</span><span><b>Bill Drill</b><span class="edit">Edit</span></span></div>
+  <div class="r"><span>Par</span><b class="num" style="font-size:20px">2.00 s</b></div>
+  <div class="r"><span>Start beep</span><span><b>Random 1.5–3.0 s · 85%</b><span class="edit">Test</span></span></div>
+  <div class="r"><span>Detection</span><span><b>Outdoor · calibrated 7/10</b></span></div>
+ </div>
+ <div class="bigstart"><span class="ms f">play_arrow</span><b>START</b></div>
+ <div style="text-align:center;font-size:13px;color:var(--mut);margin-top:22px">Press Start, then <b style="color:var(--ink)">wait for the beep</b>.<br>The timer stops after 6 shots.</div>
+ <div style="flex:1"></div>
+ <div class="tip" style="margin-bottom:6px"><span class="ms">tips_and_updates</span><div>Next time, Quick start on the home screen skips straight here.</div></div>
+</div><div class="navbar"><i></i></div></div><div class="phone dryc" id="g5"><div class="status"><span>7:01</span><span class="r"><span class="ms f">signal_cellular_alt</span><span class="ms f">wifi</span><span class="ms f">battery_5_bar</span></span></div>
+<div class="topbar2"><div class=iconbtn><span class=ms>arrow_back</span></div><h1>Dry fire setup</h1><div class="sp"></div></div>
+<div class="stepper"><div class="st on"><b>1</b>SAFETY</div><i class=""></i><div class="st "><b>2</b>MODE</div><i class=""></i><div class="st "><b>3</b>DRILL</div><i class=""></i><div class="st "><b>4</b>GO</div></div>
+<div class="content">
+ <h2 class="q">Make it safe first</h2>
+ <p class="sub">Check each one. You'll be asked again at the start of every dry-fire session.</p>
+ <div class="card" style="margin-top:14px">
+  <div class="check"><div class="box on"><span class="ms">check</span></div><div><div class="k">Gun is unloaded</div><div class="s">Magazine out, chamber checked by look and feel.</div></div></div>
+  <div class="check"><div class="box on"><span class="ms">check</span></div><div><div class="k">No ammo in the room</div><div class="s">All live rounds in another room.</div></div></div>
+  <div class="check"><div class="box"></div><div><div class="k">Safe backstop</div><div class="s">A target you could stop a round with, if you were wrong.</div></div></div>
+ </div>
+ <div class="warn" style="margin-top:14px"><span class="ms f">warning</span><div>When you're done, say "dry fire is over" out loud before you reload.</div></div>
+</div>
+<div class="bottom"><div class="cta dis">2 OF 3 CHECKED</div></div><div class="navbar"><i></i></div></div><div class="phone dryc" id="g6"><div class="status"><span>7:02</span><span class="r"><span class="ms f">signal_cellular_alt</span><span class="ms f">wifi</span><span class="ms f">battery_5_bar</span></span></div>
+<div class="topbar2"><div class=iconbtn><span class=ms>arrow_back</span></div><h1>Dry fire setup</h1><div class="sp"></div></div>
+<div class="stepper"><div class="st done"><b><span class="ms" style="font-size:15px">check</span></b>SAFETY</div><i class="done"></i><div class="st on"><b>2</b>MODE</div><i class=""></i><div class="st "><b>3</b>DRILL</div><i class=""></i><div class="st "><b>4</b>GO</div></div>
+<div class="content">
+ <h2 class="q">How should reps end?</h2>
+ <p class="sub">Click detection times you to the trigger break. Par only just beeps, no mic.</p>
+ <div style="display:flex;flex-direction:column;gap:10px;margin-top:16px">
+  <div class="opt on"><div class="radio"></div><div style="flex:1"><div class="k">Detect the trigger click</div><div class="s">Audible striker or hammer fall. Phone within arm's reach.</div></div><span class="ms" style="color:var(--dry)">hearing</span></div>
+  <div class="opt"><div class="radio"></div><div style="flex:1"><div class="k">Par beeps only</div><div class="s">Start beep, par beep. Beat the second beep.</div></div><span class="ms" style="color:var(--mut)">notifications</span></div>
+ </div>
+ <div class="card" style="padding:14px 16px;margin-top:16px">
+  <div style="display:flex;justify-content:space-between;align-items:center"><span class="lbl">Dry-fire a click to test</span><span class="pill dry"><span class="ms f">check_circle</span>HEARD</span></div>
+  <div class="meterbig" style="height:60px"><i class="" style="height:10%"></i><i class="" style="height:14%"></i><i class="" style="height:9%"></i><i class="" style="height:12%"></i><i class="hotd" style="height:95%"></i><i class="" style="height:40%"></i><i class="" style="height:18%"></i><i class="" style="height:12%"></i><i class="" style="height:10%"></i><i class="" style="height:13%"></i><i class="" style="height:11%"></i><i class="hotd" style="height:92%"></i><i class="" style="height:38%"></i><i class="" style="height:15%"></i><i class="" style="height:11%"></i><i class="" style="height:9%"></i><i class="" style="height:12%"></i><i class="" style="height:10%"></i><i class="" style="height:14%"></i><i class="" style="height:11%"></i><i class="" style="height:9%"></i><i class="" style="height:12%"></i><i class="" style="height:10%"></i><i class="" style="height:13%"></i><i class="" style="height:9%"></i><i class="" style="height:11%"></i><i class="" style="height:10%"></i><i class="" style="height:12%"></i><i class="" style="height:9%"></i><i class="" style="height:10%"></i><i class="" style="height:11%"></i><i class="" style="height:9%"></i></div>
+  <div style="font-size:13px;color:var(--mut);margin-top:8px">Click heard at −28 dB · sensitivity set to 9/10</div>
+ </div>
+ <div class="card" style="margin-top:12px"><div class="row"><div style="flex:1"><div class="k">Auto-repeat</div><div class="s">Next rep after 4 s rest</div></div><div class="toggle on" style="background:var(--dry)"></div></div></div>
+</div>
+<div class="bottom"><div class="ghost">Back</div><div class="cta dryb">NEXT<span class="ms">arrow_forward</span></div></div><div class="navbar"><i></i></div></div><div class="phone" id="g7"><div class="status"><span>9:36</span><span class="r"><span class="ms f">signal_cellular_alt</span><span class="ms f">wifi</span><span class="ms f">battery_5_bar</span></span></div>
+<div class="appbar"><div class="brand"><svg viewBox="0 0 24 24"><path d="M14 1.5 L5 13.5 H11 L9 22.5 L19 9.5 H13 L15.5 1.5Z" fill="#FF6A1A"/></svg>THUNDERCLAP</div><div class="sp"></div><span class="pill acc"><span class="ms f">local_fire_department</span>LIVE · BILL DRILL</span></div>
+<div class="content">
+ <div class="hero"><div class="top"><span class="lbl">Total · String 3</span><span class="pill good"><span class="ms f">check_circle</span>0.02 UNDER PAR</span></div><div class="big num">1.98<small>s</small></div></div>
+ <div class="stats"><div><div class="lbl">First shot</div><div class="v num" style="color:var(--acc)">0.98</div></div><div><div class="lbl">Best split</div><div class="v num" style="color:var(--good)">0.18</div></div><div><div class="lbl">Avg split</div><div class="v num">0.20</div></div></div>
+ <div class="card" style="padding:14px 16px;margin-top:16px;display:flex;gap:12px;align-items:center"><span class="ms f" style="color:var(--good)">trending_up</span><div style="font-size:14px"><b>Best of today.</b> <span style="color:var(--mut)">0.12 faster than string 1. Try par 1.90?</span></div><div class="btn2" style="padding:7px 12px;font-size:13px">Set</div></div>
+ <div style="font-weight:600;margin:18px 4px 10px">What next?</div>
+ <div class="nexta">
+  <div class="card"><span class="ms" style="color:var(--acc)">replay</span>Run it again</div>
+  <div class="card"><span class="ms">list_alt</span>See splits</div>
+  <div class="card"><span class="ms">swap_horiz</span>Change drill</div>
+  <div class="card"><span class="ms">flag</span>End session</div>
+ </div>
+</div>
+<div class="actions"><div class="go"><span class="ms f">play_arrow</span>NEXT STRING</div></div><div class="navbar"><i></i></div></div></body></html>

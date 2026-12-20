@@ -2,15 +2,16 @@
 
 A free and open-source shot timer for Android, for live fire and dry fire.
 
+- **Guided start**: pick Live fire or Dry fire on the home screen and Thunderclap walks you through setup the first time (calibrate on 3 shots, pick a drill, start); after that, Quick start takes you straight to the line
 - **Start beep** with adjustable volume, pitch (800-4,000 Hz) and length; instant, fixed or random start delay
 - **Par times**: one or more par beeps per drill
 - **Shot detection** with presets for outdoor, indoor and dry fire, a sensitivity slider, echo rejection and a 3-shot calibration
-- **Splits**: first shot, every split, best and average split, total, par result; edit false or missed shots
-- **Dry fire**: trigger-click detection or par-only mode, auto-repeat with rest between reps
+- **Splits**: first shot, every split, best and average split, total, par result; edit false or missed shots; a tighter par suggested when you beat your best of the day
+- **Dry fire**: a safety checklist before every session, trigger-click detection or par-only mode, auto-repeat with rest between reps, and a "dry fire is over" reminder at the end (both optional)
 - **Drills**: Bill Drill, F.A.S.T., El Presidente, Mozambique, draw to first shot, or your own
 - **History**: every string of a session, CSV export
 - **Video analysis**: pick a match video from your library, Thunderclap finds the timer's start beep and your shots in the audio and exports a copy with your running time and splits burned in
-- **Video scoring**: enter your hits (A/C/D, misses, no-shoots, procedurals, Major or Minor) and an optional official time, and the export shows your hit factor after the last shot. No timer session needed: open it straight from the timer screen
+- **Video scoring**: enter your hits (A/C/D, misses, no-shoots, procedurals, Major or Minor) and an optional official time, and the export shows your hit factor after the last shot. No timer session needed: open it straight from the home screen
 
 No ads, no tracking, no network permission. Everything stays on your phone.
 

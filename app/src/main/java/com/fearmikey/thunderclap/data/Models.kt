@@ -29,13 +29,39 @@ data class AppSettings(
     val lastDrillId: String = DrillPresets.billDrill.id,
     /** Debug builds only: stream files/mic.pcm instead of the microphone. */
     val debugFileMic: Boolean = false,
+    /** Last drill per fire mode, so picking Live or Dry on the home screen brings its own drill back. */
+    val lastLiveDrillId: String = DrillPresets.billDrill.id,
+    val lastDryDrillId: String = DrillPresets.drawFirstShot.id,
+    /** The guided setup was completed once for this mode: the mode card and Quick start go straight to GO. */
+    val liveSetupDone: Boolean = false,
+    val drySetupDone: Boolean = false,
+    /** Mode of the last string started from GO (the home screen's Quick start card). */
+    val quickStartMode: FireMode? = null,
+    /** Sensitivity came from the 3-shot calibration (live) or the test click (dry). */
+    val liveCalibrated: Boolean = false,
+    val dryCalibrated: Boolean = false,
+    /** Ask the three safety checks at the start of every dry-fire session. */
+    val drySafetyChecklist: Boolean = true,
+    /** Show "Dry fire is over. Say it out loud before you reload." when a dry session ends. */
+    val dryOverReminder: Boolean = true,
 ) {
     fun preset(mode: FireMode = fireMode) = if (mode == FireMode.LIVE) livePreset else dryPreset
     fun detection(mode: FireMode = fireMode) = if (mode == FireMode.LIVE) liveDetection else dryDetection
 
-    fun withDetection(preset: DetectionPreset, config: DetectionConfig, mode: FireMode = fireMode) =
-        if (mode == FireMode.LIVE) copy(livePreset = preset, liveDetection = config)
-        else copy(dryPreset = preset, dryDetection = config)
+    fun withDetection(preset: DetectionPreset, config: DetectionConfig, mode: FireMode = fireMode, calibrated: Boolean = false) =
+        if (mode == FireMode.LIVE) copy(livePreset = preset, liveDetection = config, liveCalibrated = calibrated)
+        else copy(dryPreset = preset, dryDetection = config, dryCalibrated = calibrated)
+
+    fun calibrated(mode: FireMode = fireMode) = if (mode == FireMode.LIVE) liveCalibrated else dryCalibrated
+    fun setupDone(mode: FireMode) = if (mode == FireMode.LIVE) liveSetupDone else drySetupDone
+    fun lastDrillFor(mode: FireMode) = if (mode == FireMode.LIVE) lastLiveDrillId else lastDryDrillId
+
+    /** Selects [id] as the current drill and remembers it for the current fire mode. */
+    fun withLastDrill(id: String) =
+        if (fireMode == FireMode.LIVE) copy(lastDrillId = id, lastLiveDrillId = id) else copy(lastDrillId = id, lastDryDrillId = id)
+
+    /** Switches to [mode] with that mode's last drill. */
+    fun enterMode(mode: FireMode) = copy(fireMode = mode, lastDrillId = lastDrillFor(mode))
 }
 
 /** One timed string as stored in history. Shot times are ms after the start beep. */
