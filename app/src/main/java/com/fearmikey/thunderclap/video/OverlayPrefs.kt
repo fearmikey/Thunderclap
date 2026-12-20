@@ -48,6 +48,11 @@ class OverlayPrefs(context: Context) {
 
     fun saveExportSize(s: ExportSize) = prefs.edit { putString(K_EXPORT_SIZE, s.name) }
 
+    /** "Trim to the run" on the overlay screen (on by default: Instagram wants the run, not the walk). */
+    fun loadTrimToRun(): Boolean = prefs.getBoolean(K_TRIM, true)
+
+    fun saveTrimToRun(on: Boolean) = prefs.edit { putBoolean(K_TRIM, on) }
+
     /** The intro screen was shown once; later visits open the photo picker right away. */
     var introSeen: Boolean
         get() = prefs.getBoolean(K_INTRO, false)
@@ -67,6 +72,7 @@ class OverlayPrefs(context: Context) {
         const val K_PF = "power_factor"
         const val K_PRESET = "preset"
         const val K_EXPORT_SIZE = "export_size"
+        const val K_TRIM = "trim_to_run"
         const val K_INTRO = "intro_seen"
     }
 }

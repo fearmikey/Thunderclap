@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Scaffold
@@ -115,11 +116,23 @@ internal fun OverlayScreen(
         topBar = { VideoTopBar(stringResource(R.string.video_overlay_title), null, onBack) },
         bottomBar = {
             if (!running) {
-                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 10.dp)) {
-                    GoButton(
-                        stringResource(R.string.video_export), Icons.Filled.Movie, onExport,
-                        Modifier.weight(1f), enabled = st.markers.beepMs != null,
-                    )
+                Row(
+                    Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    val saved = st.export as? ExportState.Saved
+                    if (saved != null) {
+                        // Right after a save, Open and Share are what you want (they were hidden under the
+                        // Export button); "Export again" is on the result card.
+                        RoundAction(Icons.Filled.PlayArrow, stringResource(R.string.video_open), { VideoShare.open(context, saved.uri) })
+                        GoButton(stringResource(R.string.video_share), Icons.Filled.Share, { VideoShare.share(context, saved.uri) }, Modifier.weight(1f))
+                    } else {
+                        GoButton(
+                            stringResource(R.string.video_export), Icons.Filled.Movie, onExport,
+                            Modifier.weight(1f), enabled = st.markers.beepMs != null,
+                        )
+                    }
                 }
             }
         },
@@ -222,6 +235,19 @@ internal fun OverlayScreen(
                             TcSwitch(style.keepAudio && audio, { vm.setStyle(style.copy(keepAudio = it)) }, enabled = audio && !running)
                         }
                         RowDivider()
+                        val clipMs = st.info?.durationMs ?: 0
+                        val range = st.exportRange
+                        SettingRow(
+                            stringResource(R.string.video_trim),
+                            when {
+                                !st.trimToRun -> stringResource(R.string.video_trim_off, MediaTime.whole(clipMs))
+                                range == null -> stringResource(R.string.video_trim_whole)
+                                else -> stringResource(R.string.video_trim_on, MediaTime.whole(range.durationMs + 500), MediaTime.whole(clipMs))
+                            },
+                        ) {
+                            TcSwitch(st.trimToRun, vm::setTrimToRun, enabled = !running)
+                        }
+                        RowDivider()
                         val i = st.info
                         if (i != null && ExportSizing.offersChoice(i.width, i.height)) {
                             SettingRow(stringResource(R.string.video_export_size), stringResource(R.string.video_export_size_hint)) {
@@ -251,8 +277,7 @@ internal fun OverlayScreen(
                     ExportState.Saving -> ProgressCard(stringResource(R.string.video_saving), null, 1f, info, null) {}
                     is ExportState.Saved -> ResultCard(
                         stringResource(R.string.video_saved), info,
-                        stringResource(R.string.video_open), { VideoShare.open(context, e.uri) },
-                        primary = stringResource(R.string.video_share), onPrimary = { VideoShare.share(context, e.uri) },
+                        stringResource(R.string.video_export_again), { vm.clearExportResult(); onExport() },
                     )
                     is ExportState.Failed -> ResultCard(stringResource(R.string.video_export_failed), e.message, stringResource(R.string.video_try_again), {
                         vm.clearExportResult(); onExport()

@@ -5,7 +5,9 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.provider.OpenableColumns
 import com.fearmikey.thunderclap.core.ExportSizing
+import com.fearmikey.thunderclap.core.VideoExportMarker
 import com.fearmikey.thunderclap.core.VideoSession
 import kotlin.math.roundToInt
 
@@ -20,6 +22,8 @@ data class VideoInfo(
     val matroska: Boolean = false,
     /** File size in bytes (0 = unknown); part of the clip's fingerprint for resuming work. */
     val sizeBytes: Long = 0,
+    /** A Thunderclap export (it already has a HUD): its metadata key or its file name says so. */
+    val thunderclapExport: Boolean = false,
 ) {
     val aspect: Float get() = if (width > 0 && height > 0) width.toFloat() / height else 16f / 9f
 
@@ -52,7 +56,26 @@ object VideoProbe {
         } finally {
             mmr.release()
         }
-        return VideoInfo(duration, w, h, frameRate(context, uri), hasAudio, isMatroska(context, uri), sizeOf(context, uri))
+        return VideoInfo(
+            duration, w, h, frameRate(context, uri), hasAudio, isMatroska(context, uri), sizeOf(context, uri),
+            thunderclapExport = displayName(context, uri)?.let(OverlayExporter::isExportName) == true || hasExportKey(context, uri),
+        )
+    }
+
+    /** The export's metadata key in the `moov` box ([VideoExportMarker]). */
+    private fun hasExportKey(context: Context, uri: Uri): Boolean = try {
+        context.contentResolver.openInputStream(uri)?.buffered()?.use(VideoExportMarker::isExport) ?: false
+    } catch (_: Exception) {
+        false
+    }
+
+    /** The file name the picker reports (photo picker URIs answer DISPLAY_NAME), or null. */
+    private fun displayName(context: Context, uri: Uri): String? = try {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    } catch (_: Exception) {
+        null
     }
 
     private fun sizeOf(context: Context, uri: Uri): Long = try {

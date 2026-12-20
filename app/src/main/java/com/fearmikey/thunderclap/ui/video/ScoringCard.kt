@@ -74,7 +74,8 @@ import kotlinx.coroutines.delay
 /**
  * SCORING card on the analysis screen: power factor, hit counters, optional official time and the
  * resulting points / time / hit factor. Works on any clip; no timer session needed.
- * [onOfficialTime] gets the parsed official time (null = cleared) when the field is committed.
+ * [onOfficialPreview] follows the field while typing (TIME and HF update at once); [onOfficialTime]
+ * gets the parsed official time (null = cleared) when the field is committed (Done, Back, leaving it).
  */
 @Composable
 internal fun ScoringCard(
@@ -84,6 +85,7 @@ internal fun ScoringCard(
     onPowerFactor: (PowerFactor) -> Unit,
     onHit: (HitZone, Int) -> Unit,
     onSetHits: (HitZone, Int) -> Unit,
+    onOfficialPreview: (Long?) -> Unit,
     onOfficialTime: (Long?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -100,7 +102,7 @@ internal fun ScoringCard(
                     row.forEach { z -> HitCounter(z, score.hits.count(z), onHit, { editZone = z }, Modifier.weight(1f)) }
                 }
             }
-            OfficialTimeField(score.officialTimeMs, string.totalMs, fieldKey, onOfficialTime)
+            OfficialTimeField(score.officialTimeMs, string.totalMs, fieldKey, onOfficialPreview, onOfficialTime)
             val official = score.officialTimeMs
             val video = string.totalMs
             if (official != null && video != null && TimeFormat.seconds(official) != TimeFormat.seconds(video)) {
@@ -240,16 +242,20 @@ private fun HitCounter(zone: HitZone, count: Int, onHit: (HitZone, Int) -> Unit,
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
-private fun OfficialTimeField(officialMs: Long?, videoMs: Long?, key: Any?, onCommit: (Long?) -> Unit) {
+private fun OfficialTimeField(officialMs: Long?, videoMs: Long?, key: Any?, onPreview: (Long?) -> Unit, onCommit: (Long?) -> Unit) {
     var text by rememberSaveable(key) { mutableStateOf(officialMs?.let { TimeFormat.seconds(it) } ?: "") }
     val parsed = OfficialTime.parse(text)
     val invalid = text.isNotBlank() && parsed == null
     val focus = LocalFocusManager.current
     var focused by remember { mutableStateOf(false) }
+    // Typed since the field got focus: only then does leaving it commit (and snap the markers).
+    var edited by remember { mutableStateOf(false) }
     val bring = remember { BringIntoViewRequester() }
     fun commit() {
-        if (text.isBlank()) { if (officialMs != null) onCommit(null) }
-        else if (parsed != null && parsed != officialMs) onCommit(parsed)
+        if (!edited) return
+        edited = false
+        if (text.isBlank()) onCommit(null)
+        else if (parsed != null) onCommit(parsed)
     }
     // Closing the keyboard with Back (or the gesture) leaves the field focused: that must apply the
     // time too, or the hit factor silently keeps the video time.
@@ -272,9 +278,11 @@ private fun OfficialTimeField(officialMs: Long?, videoMs: Long?, key: Any?, onCo
         value = text,
         onValueChange = {
             text = it
-            // Clearing returns to the video time right away; a typed time applies on Done, on closing
-            // the keyboard or on leaving the field.
-            if (it.isBlank() && officialMs != null) onCommit(null)
+            edited = true
+            // TIME and HF follow the typed time right away (tapping away used to leave the video time
+            // showing); snapping the last shot to it waits for Done, closing the keyboard or leaving.
+            val p = OfficialTime.parse(it)
+            if (it.isBlank()) onPreview(null) else if (p != null) onPreview(p)
         },
         modifier = Modifier.fillMaxWidth().padding(top = 12.dp).bringIntoViewRequester(bring)
             .onFocusChanged { if (focused && !it.isFocused) commit(); focused = it.isFocused },

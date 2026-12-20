@@ -54,7 +54,7 @@
 
     <!-- Splits -->
     <string name="video_splits">Splits</string>
-    <string name="video_splits_hint">Tap a marker to select it · drag to move · hold to add</string>
+    <string name="video_splits_hint">Tap a marker or split to select · drag to move · hold to add</string>
     <string name="video_add_shot">Add shot at playhead</string>
     <string name="video_add_shot_short">Add shot</string>
     <string name="video_shot_added">Added shot %1$d</string>
@@ -64,6 +64,27 @@
     <string name="video_selected_shot">Shot %1$d · %2$s · split %3$s</string>
     <string name="video_selected_marker">Marker at %1$s, before the beep</string>
     <string name="video_clear_selection">Clear selection</string>
+
+    <!-- Markers worth a second look (badge + one line when selected) -->
+    <plurals name="video_hints_count">
+        <item quantity="one">%d marker to check</item>
+        <item quantity="other">%d markers to check</item>
+    </plurals>
+    <string name="video_hints_show">Show</string>
+    <string name="video_hints_next">Next</string>
+    <!-- "Check this one: very short split, maybe an echo" -->
+    <string name="video_hint_check">Check this one: %1$s</string>
+    <string name="video_hint_after_official">after the official time</string>
+    <string name="video_hint_after_string">quieter group after a pause, maybe after the string</string>
+    <string name="video_hint_echo">very close to another shot, maybe an echo</string>
+    <string name="video_hint_quiet">much quieter than your other shots</string>
+    <string name="video_hint_short_split">one shot more than rounds scored, and the quieter of your closest pair</string>
+
+    <!-- The picked clip is a Thunderclap export -->
+    <string name="video_picked_export_title">This is a Thunderclap export</string>
+    <string name="video_picked_export_body">It already has a timer on it, so a new export would show two. Pick the original video instead.</string>
+    <string name="video_picked_export_pick">Pick another</string>
+    <string name="video_picked_export_keep">Use it anyway</string>
     <string name="video_undo">Undo</string>
     <string name="video_undo_edit">Undo the last marker change</string>
     <string name="video_detection">Detection</string>
@@ -121,6 +142,11 @@
     <string name="video_brand_hint">Small name line on the timer</string>
     <string name="video_keep_audio">Keep original audio</string>
     <string name="video_keep_audio_none">This video has no audio</string>
+    <string name="video_trim">Trim to the run</string>
+    <!-- "0:07 of 0:55 · 2 s before the beep to 3 s after the last shot" -->
+    <string name="video_trim_on">%1$s of %2$s · 2 s before the beep to 3 s after the last shot</string>
+    <string name="video_trim_off">The whole video (%1$s)</string>
+    <string name="video_trim_whole">The video is already just the run</string>
     <string name="video_export_size">Export size</string>
     <string name="video_export_size_hint">720p is quicker and plenty for Instagram</string>
     <string name="video_export_size_same">Same as the video (%1$s)</string>

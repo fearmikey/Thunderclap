@@ -40,6 +40,9 @@ First test build for phones (0.1.0 was never released, so everything is listed h
 - Undo button on the waveform for every marker change (including a re-detect).
 - Long-press a hit zone to type the count.
 - Overlay: "Thunderclap label" switch, and "Set par" right on the overlay screen.
+- Video: "check this one" hints. Markers that look wrong get a red badge on the waveform and the split chips, with "N markers to check · Show" under the waveform and a one-line reason on the selected marker (quieter group after a pause, maybe after the string; very close to another shot, maybe an echo; much quieter than your other shots; after the official time; one shot more than rounds scored). Show and Next step through them. The hints never change the markers, and detection itself is unchanged.
+- Video export: "Trim to the run" (on by default) exports from 2 s before the beep to 3 s after the last shot, so the result card stays up for 3 s; switch it off for the whole clip. The HUD, the audio and the result card stay in sync in the trimmed file.
+- Video: picking one of your own exports says so ("This is a Thunderclap export", with Pick another or Use it anyway), so a second timer doesn't get burned in by mistake. Exports carry a small metadata tag for this (the photo picker hides file names).
 
 ### Improved
 - Dry fire Pause is the same in both modes: PAUSED on screen, What next? with Resume, and RESUME + END at the bottom (END no longer disappears). Auto reps say WAIT FOR THE BEEP during the delay and REST · NEXT REP IN n between reps.
@@ -66,6 +69,13 @@ First test build for phones (0.1.0 was never released, so everything is listed h
 - Landscape video screens put the video on the left and the settings on the right.
 - The first visit to "Score a video" shows the intro instead of opening the photo picker over it.
 - Odd video sizes show as "484×640" instead of "484p".
+- Video export time left: estimated from how fast the run and the rest of the clip actually render (it was 2-3x too high).
+- Video zoom buttons zoom around the selected marker, or the playhead when it's in view, or the middle of the view. They no longer jump to 0:00.
+- Video markers are easier to hit in fast strings: a tap in the marker row picks the nearest marker within a finger's width, and the hint says split chips select too.
+- Official time: TIME and hit factor follow the field while you type, and tapping anywhere else applies it (not only the keyboard's ✓).
+- The undo bar after adding or removing a shot sits over the top of the video and has no close button, so it no longer covers "Add shot" and a tap after it fades can't add a shot by accident.
+- After an export is saved, Open and Share take the place of the Export button (they were hidden under it); "Export again" is on the result card. Changing the markers, hits or style afterwards brings the Export button back.
+- Holding on the waveform to add a shot also moves the video to it.
 
 ### Fixed
 - A live string or dry click rep with nothing heard ran forever (75 s and counting) while the screen promised it would stop.
@@ -86,3 +96,5 @@ First test build for phones (0.1.0 was never released, so everything is listed h
 - Video shot detection could stop a stage after the first array: after a move, the first shot out of the phone's noise gate can come through a few dB quieter, which ended the string (a 15-shot indoor stage showed 4 shots on a phone). A resumed array is now judged by its loudest shot, and a quiet sound just before a shot no longer hides that shot.
 - Opus audio in MP4 clips: the beep and every shot came out 6.5 ms early (the Opus pre-skip was trimmed twice).
 - Exports of WebM clips (Opus audio): the audio played 0.3 s ahead of the picture and the HUD. WebM audio is now re-encoded to AAC; MP4 audio still passes through untouched.
+- Rotating the full-screen player at the very end of a clip showed a black picture with only the overlay.
+- Undo after "Detect again" brought the markers back but left Outdoor/Indoor on the new choice.

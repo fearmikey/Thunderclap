@@ -3,6 +3,7 @@ package com.fearmikey.thunderclap.ui.video
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PriorityHigh
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material.icons.outlined.ZoomOut
@@ -76,7 +78,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
@@ -91,6 +95,7 @@ import com.fearmikey.thunderclap.R
 import com.fearmikey.thunderclap.core.DetectionPreset
 import com.fearmikey.thunderclap.core.Hud
 import com.fearmikey.thunderclap.core.HudLayout
+import com.fearmikey.thunderclap.core.MarkerHint
 import com.fearmikey.thunderclap.core.MediaTime
 import com.fearmikey.thunderclap.core.TimeFormat
 import com.fearmikey.thunderclap.core.VideoMarkers
@@ -120,6 +125,7 @@ internal fun AnalysisScreen(
     onExport: () -> Unit,
 ) {
     val st by vm.state.collectAsState()
+    val hints by vm.hints.collectAsState()
     val pos = clock.position.longValue
     val duration = st.info?.durationMs?.takeIf { it > 0 } ?: vm.player.duration.coerceAtLeast(1)
     val string = st.string
@@ -167,16 +173,19 @@ internal fun AnalysisScreen(
         undoFor = after
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
-            val r = snackbar.showSnackbar(message, res.getString(R.string.video_undo), withDismissAction = true, duration = SnackbarDuration.Short)
+            // No close button: it sat right on "Add shot", and a tap meant for it after the bar faded
+            // added a shot. The bar sits over the video now and goes away by itself.
+            val r = snackbar.showSnackbar(message, res.getString(R.string.video_undo), duration = SnackbarDuration.Short)
             if (r == SnackbarResult.ActionPerformed) vm.undoIfCurrent(after)
             if (undoFor == after) undoFor = null
         }
     }
 
-    fun addShot(atMs: Long) {
+    fun addShot(atMs: Long, seekToIt: Boolean = false) {
         val i = vm.addShot(atMs)
         val m = vm.state.value.markers
         selectedMs = m.shotsMs.getOrNull(i)
+        if (seekToIt) m.shotsMs.getOrNull(i)?.let { vm.player.pause(); seek(it) }
         val n = m.shotNumber(i)
         if (n != null) undoSnackbar(res.getString(R.string.video_shot_added, n))
     }
@@ -200,11 +209,9 @@ internal fun AnalysisScreen(
     }
 
     val imeVisible = WindowInsets.isImeVisible
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = Tc.Bg,
-        snackbarHost = {
-            SnackbarHost(snackbar) { Snackbar(it, containerColor = Tc.Surface3, contentColor = Tc.Ink, actionColor = Tc.Live, dismissActionContentColor = Tc.Muted) }
-        },
         topBar = {
             VideoTopBar(
                 title = stringResource(R.string.video_title_default),
@@ -254,8 +261,14 @@ internal fun AnalysisScreen(
             caption = if (st.exporting) stringResource(R.string.video_preview_paused) else null,
         )
         val scroll = rememberScrollState()
+        val focusManager = LocalFocusManager.current
         val content: @Composable () -> Unit = {
-            Column(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 8.dp)) {
+            // A tap on an empty part of the screen leaves the official time field (which applies it).
+            Column(
+                Modifier.pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } }
+                    .padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 8.dp),
+            ) {
+                if (st.pickedExport) PickedExportCard(onPick = onPick, onKeep = vm::dismissPickedExport)
                 when {
                     st.phase == LoadPhase.DECODING -> DecodingCard(st.decodeProgress)
                     st.issue != null && st.markers.beepMs == null -> IssueCard(st.issue!!, st.maxMinutes) { vm.setBeepAt(pos) }
@@ -276,10 +289,10 @@ internal fun AnalysisScreen(
                                 IconButton(onClick = { vm.undo() }, Modifier.size(32.dp), enabled = st.canUndo) {
                                     Icon(Icons.AutoMirrored.Filled.Undo, stringResource(R.string.video_undo_edit), tint = if (st.canUndo) Tc.Ink else Tc.Dim, modifier = Modifier.size(20.dp))
                                 }
-                                IconButton(onClick = { window = w.zoomed(2.0, pos, duration) }, Modifier.size(32.dp)) {
+                                IconButton(onClick = { window = w.zoomed(2.0, w.zoomAnchor(selectedMs, pos), duration) }, Modifier.size(32.dp)) {
                                     Icon(Icons.Outlined.ZoomOut, stringResource(R.string.video_zoom_out), tint = Tc.Muted, modifier = Modifier.size(20.dp))
                                 }
-                                IconButton(onClick = { window = w.zoomed(0.5, pos, duration) }, Modifier.size(32.dp)) {
+                                IconButton(onClick = { window = w.zoomed(0.5, w.zoomAnchor(selectedMs, pos), duration) }, Modifier.size(32.dp)) {
                                     Icon(Icons.Outlined.ZoomIn, stringResource(R.string.video_zoom_in), tint = Tc.Muted, modifier = Modifier.size(20.dp))
                                 }
                             }
@@ -291,6 +304,7 @@ internal fun AnalysisScreen(
                                 markers = st.markers,
                                 playheadMs = pos,
                                 selected = selected,
+                                flagged = hints.keys,
                                 onSeek = { selectedMs = null; seek(it) },
                                 onSelectShot = { i ->
                                     val t = st.markers.shotsMs[i]
@@ -298,7 +312,7 @@ internal fun AnalysisScreen(
                                     vm.player.pause()
                                     seek(t)
                                 },
-                                onAddShotAt = { addShot(it) },
+                                onAddShotAt = { addShot(it, seekToIt = true) },
                                 onMoveShot = { i, t, first ->
                                     val ni = vm.moveShot(i, t, first)
                                     selectedMs = vm.state.value.markers.shotsMs.getOrNull(ni)
@@ -312,8 +326,25 @@ internal fun AnalysisScreen(
                                 onWindow = { window = it },
                                 modifier = Modifier.padding(top = 6.dp),
                             )
+                            fun selectMarker(i: Int) {
+                                val t = st.markers.shotsMs.getOrNull(i) ?: return
+                                selectedMs = t
+                                vm.player.pause()
+                                seek(t)
+                            }
+                            val flaggedOrder = hints.keys.sorted()
+                            fun nextFlagged() {
+                                val next = flaggedOrder.firstOrNull { it > selected } ?: flaggedOrder.firstOrNull() ?: return
+                                selectMarker(next)
+                            }
                             if (selected >= 0) {
-                                SelectedShotBar(st.markers, selected, onDelete = { deleteSelected() }, onClose = { selectedMs = null })
+                                SelectedShotBar(
+                                    st.markers, selected, hints[selected],
+                                    onDelete = { deleteSelected() }, onClose = { selectedMs = null },
+                                    onNext = if (flaggedOrder.size > 1 || (flaggedOrder.size == 1 && hints[selected] == null)) ({ nextFlagged() }) else null,
+                                )
+                            } else if (hints.isNotEmpty()) {
+                                HintsRow(hints.size, onNext = { nextFlagged() })
                             } else {
                                 Text(
                                     stringResource(R.string.video_splits_hint), fontSize = 12.sp, color = Tc.Muted,
@@ -333,6 +364,7 @@ internal fun AnalysisScreen(
                         splits = string.splitsMs,
                         current = fired - 1,
                         selected = selected - beforeBeep,
+                        flagged = hints.keys.map { it - beforeBeep }.toSet(),
                         onChip = { i ->
                             st.markers.beepMs?.let { b ->
                                 val t = b + string.shotsMs[i]
@@ -372,6 +404,7 @@ internal fun AnalysisScreen(
                         onPowerFactor = vm::setPowerFactor,
                         onHit = vm::addHit,
                         onSetHits = vm::setHits,
+                        onOfficialPreview = vm::previewOfficialTime,
                         onOfficialTime = { ms ->
                             val removed = vm.setOfficialTime(ms)
                             if (removed > 0 && ms != null) {
@@ -395,6 +428,14 @@ internal fun AnalysisScreen(
                 content()
             }
         }
+    }
+    // Undo bar over the top of the video (the left pane in landscape), never over the splits and
+    // "Add shot": the video there takes no taps, so a tap after the bar fades can't add a shot.
+    SnackbarHost(
+        snackbar,
+        Modifier.align(Alignment.TopStart).statusBarsPadding().padding(top = 60.dp)
+            .then(if (landscape) Modifier.fillMaxWidth(0.5f) else Modifier.fillMaxWidth()),
+    ) { Snackbar(it, containerColor = Tc.Surface3, contentColor = Tc.Ink, actionColor = Tc.Live) }
     }
 
     if (showBeepDialog) {
@@ -442,7 +483,43 @@ internal fun AnalysisScreen(
 
 /** Under the waveform while a marker is selected: what it is, and the only way to delete it. */
 @Composable
-private fun SelectedShotBar(markers: VideoMarkers, index: Int, onDelete: () -> Unit, onClose: () -> Unit) {
+private fun hintText(h: MarkerHint): String = stringResource(
+    when (h) {
+        MarkerHint.AFTER_OFFICIAL -> R.string.video_hint_after_official
+        MarkerHint.AFTER_STRING -> R.string.video_hint_after_string
+        MarkerHint.ECHO -> R.string.video_hint_echo
+        MarkerHint.QUIET -> R.string.video_hint_quiet
+        MarkerHint.SHORT_SPLIT -> R.string.video_hint_short_split
+    },
+)
+
+/** Under the waveform when markers are flagged and none is selected: how many, and a way to step through them. */
+@Composable
+private fun HintsRow(count: Int, onNext: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(Tc.Bad.copy(alpha = 0.10f))
+            .padding(start = 10.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HintBadge()
+        Text(
+            pluralStringResource(R.plurals.video_hints_count, count, count), fontSize = 13.sp, color = Tc.Ink,
+            modifier = Modifier.weight(1f).padding(start = 8.dp), maxLines = 2,
+        )
+        TextButton(onClick = onNext) { Text(stringResource(R.string.video_hints_show), color = Tc.Live, fontWeight = FontWeight.SemiBold) }
+    }
+}
+
+/** The small "!" a flagged marker carries (same mark on the waveform and the split chips). */
+@Composable
+internal fun HintBadge(modifier: Modifier = Modifier) {
+    Box(Modifier.then(modifier).size(16.dp).clip(RoundedCornerShape(8.dp)).background(Tc.Bad), contentAlignment = Alignment.Center) {
+        Icon(Icons.Filled.PriorityHigh, null, tint = Tc.Ink, modifier = Modifier.size(12.dp))
+    }
+}
+
+@Composable
+private fun SelectedShotBar(markers: VideoMarkers, index: Int, hint: MarkerHint?, onDelete: () -> Unit, onClose: () -> Unit, onNext: (() -> Unit)?) {
     val t = markers.shotsMs[index]
     val n = markers.shotNumber(index)
     val text = if (n != null) {
@@ -451,13 +528,49 @@ private fun SelectedShotBar(markers: VideoMarkers, index: Int, onDelete: () -> U
     } else {
         stringResource(R.string.video_selected_marker, MediaTime.precise(t))
     }
-    Row(
-        Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(Tc.Surface2).padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Tc.Ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        TextButton(onClick = onDelete) { Text(stringResource(R.string.action_delete), color = Tc.Bad, fontWeight = FontWeight.SemiBold) }
-        IconButton(onClick = onClose, Modifier.size(36.dp)) { Icon(Icons.Filled.Close, stringResource(R.string.video_clear_selection), tint = Tc.Muted, modifier = Modifier.size(20.dp)) }
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(Tc.Surface2).padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Tc.Ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            TextButton(onClick = onDelete) { Text(stringResource(R.string.action_delete), color = Tc.Bad, fontWeight = FontWeight.SemiBold) }
+            IconButton(onClick = onClose, Modifier.size(36.dp)) { Icon(Icons.Filled.Close, stringResource(R.string.video_clear_selection), tint = Tc.Muted, modifier = Modifier.size(20.dp)) }
+        }
+        if (hint != null || onNext != null) {
+            Row(Modifier.padding(bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (hint != null) {
+                    HintBadge()
+                    Text(
+                        stringResource(R.string.video_hint_check, hintText(hint)), fontSize = 13.sp, color = Tc.Ink,
+                        modifier = Modifier.weight(1f).padding(start = 8.dp),
+                    )
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+                if (onNext != null) {
+                    TextButton(onClick = onNext) { Text(stringResource(R.string.video_hints_next), color = Tc.Live, fontWeight = FontWeight.SemiBold) }
+                }
+            }
+        }
+    }
+}
+
+/** The picked clip is one of our own exports: say so before it gets a second HUD. */
+@Composable
+private fun PickedExportCard(onPick: () -> Unit, onKeep: () -> Unit) {
+    TcCard(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StatusIcon(warn = true)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.video_picked_export_title), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Tc.Ink)
+                    Text(stringResource(R.string.video_picked_export_body), fontSize = 13.sp, color = Tc.Muted)
+                }
+            }
+            Row(Modifier.align(Alignment.End).padding(top = 8.dp)) {
+                TextButton(onClick = onKeep) { Text(stringResource(R.string.video_picked_export_keep), color = Tc.Muted) }
+                SmallButton(stringResource(R.string.video_picked_export_pick), onPick, Modifier.padding(start = 8.dp), accent = true)
+            }
+        }
     }
 }
 
@@ -577,7 +690,7 @@ private fun IssueCard(issue: AnalysisIssue, maxMinutes: Int, onSetBeep: () -> Un
 }
 
 @Composable
-private fun SplitChips(splits: List<Long>, current: Int, selected: Int, onChip: (Int) -> Unit, onAdd: () -> Unit) {
+private fun SplitChips(splits: List<Long>, current: Int, selected: Int, flagged: Set<Int>, onChip: (Int) -> Unit, onAdd: () -> Unit) {
     val addLabel = stringResource(R.string.video_add_shot)
     val list = rememberLazyListState()
     // Keep the playing / selected split in view.
@@ -587,6 +700,7 @@ private fun SplitChips(splits: List<Long>, current: Int, selected: Int, onChip: 
         itemsIndexed(splits) { i, s ->
             val cur = i == current
             val sel = i == selected
+            Box {
             Column(
                 Modifier
                     .clip(RoundedCornerShape(10.dp))
@@ -598,6 +712,8 @@ private fun SplitChips(splits: List<Long>, current: Int, selected: Int, onChip: 
             ) {
                 Text("${i + 1}", style = Digits.label.copy(fontSize = 11.sp, letterSpacing = 1.1.sp), color = Tc.Muted)
                 Text(TimeFormat.seconds(s), style = Digits.style(20), color = if (cur) Tc.Live else Tc.Ink)
+            }
+            if (i in flagged) HintBadge(Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 3.dp))
             }
         }
         item {
