@@ -31,7 +31,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VideoLibrary
-import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -104,7 +104,7 @@ fun HomeScreen(
                 onClick = { onMode(FireMode.LIVE) }, modifier = Modifier.padding(top = 16.dp), showTags = tags,
             )
             ModeCard(
-                FireMode.DRY, Icons.Rounded.WaterDrop, stringResource(R.string.home_dry_title), stringResource(R.string.home_dry_body),
+                FireMode.DRY, Icons.Rounded.AcUnit, stringResource(R.string.home_dry_title), stringResource(R.string.home_dry_body),
                 listOf(stringResource(R.string.home_dry_tag_safety), stringResource(R.string.home_tag_par), stringResource(R.string.home_dry_tag_reps)),
                 onClick = { onMode(FireMode.DRY) }, modifier = Modifier.padding(top = 12.dp), showTags = tags,
             )

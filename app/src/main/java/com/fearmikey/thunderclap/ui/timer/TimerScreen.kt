@@ -46,7 +46,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.StopCircle
-import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -281,7 +281,7 @@ private fun AppBar(d: Drill, running: Boolean, listening: Boolean) {
                 val text = stringResource(R.string.mode_pill, stringResource(if (live) R.string.mode_live else R.string.mode_dry), d.name.uppercase())
                 Pill(
                     text, if (live) Tc.Live else Tc.Dry, if (live) TcTint.Live else TcTint.Dry,
-                    icon = if (live) Icons.Rounded.LocalFireDepartment else Icons.Rounded.WaterDrop,
+                    icon = if (live) Icons.Rounded.LocalFireDepartment else Icons.Rounded.AcUnit,
                 )
             }
             }
