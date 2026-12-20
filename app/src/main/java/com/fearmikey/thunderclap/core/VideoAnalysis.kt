@@ -67,6 +67,18 @@ object VideoAnalysis {
     }
 }
 
+/** Media time of the first decoded audio sample. */
+object AudioStart {
+    /**
+     * Sample 0 is the first compressed frame's media time ([firstInputUs] from the extractor),
+     * clamped to 0. Tracks with encoder priming start before 0 (AAC -1024/-2112 samples, Opus
+     * pre-skip -312) and decode with the priming already dropped, so their audio starts at 0. The
+     * decoder's output timestamps are not reliable there: Codec2 AAC reported +20 ms on one clip and
+     * Codec2 Opus echoes the input's -6.5 ms after trimming, so they are never used.
+     */
+    fun mediaStartMs(firstInputUs: Long?): Long = (firstInputUs ?: 0).coerceAtLeast(0) / 1000
+}
+
 /** Interleaved PCM from MediaCodec to mono float. */
 object PcmMix {
     /** Appends the mono mix of [frames] interleaved frames of 16-bit little-endian PCM. */

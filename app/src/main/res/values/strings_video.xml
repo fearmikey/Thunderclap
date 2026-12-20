@@ -15,6 +15,9 @@
     <string name="video_play">Play</string>
     <string name="video_pause">Pause</string>
     <string name="video_position">%1$s / %2$s</string>
+    <string name="video_fullscreen">Full screen</string>
+    <string name="video_exit_fullscreen">Exit full screen</string>
+    <string name="video_scrub">Video position</string>
 
     <!-- Beep status card -->
     <string name="video_beep_found">Start beep found at %1$s</string>
@@ -30,6 +33,12 @@
     <string name="video_change">Change</string>
     <string name="video_no_audio_title">This video has no audio track</string>
     <string name="video_no_audio_body">Play to the beep, pause, set it at the playhead and add shots with +.</string>
+    <string name="video_too_long_title">This video is too long to analyze</string>
+    <plurals name="video_too_long_body">
+        <item quantity="one">This phone can read the audio of about %1$d minute of video. Trim the clip to your stage in your gallery and pick it again, or set the beep and add shots by hand.</item>
+        <item quantity="other">This phone can read the audio of about %1$d minutes of video. Trim the clip to your stage in your gallery and pick it again, or set the beep and add shots by hand.</item>
+    </plurals>
+    <string name="video_too_long_body_unknown">There isn\'t enough memory to read this clip\'s audio. Trim the clip to your stage in your gallery and pick it again, or set the beep and add shots by hand.</string>
     <string name="video_no_beep_title">No start beep found</string>
     <string name="video_no_beep_body">Play to the beep, pause and set it at the playhead.</string>
     <string name="video_set_beep_here">Set beep at playhead</string>
