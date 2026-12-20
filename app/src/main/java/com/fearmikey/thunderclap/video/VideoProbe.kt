@@ -5,6 +5,8 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import com.fearmikey.thunderclap.core.ExportSizing
+import com.fearmikey.thunderclap.core.VideoSession
 import kotlin.math.roundToInt
 
 /** What the screens show about the picked clip. Width/height are as displayed (rotation applied). */
@@ -16,15 +18,19 @@ data class VideoInfo(
     val hasAudio: Boolean,
     /** WebM/Matroska container (EBML header), e.g. VP9 + Opus from a browser or screen recorder. */
     val matroska: Boolean = false,
+    /** File size in bytes (0 = unknown); part of the clip's fingerprint for resuming work. */
+    val sizeBytes: Long = 0,
 ) {
     val aspect: Float get() = if (width > 0 && height > 0) width.toFloat() / height else 16f / 9f
 
-    /** "1080p60" style label (short side + frame rate). */
+    /** "1080p60" style label (short side + frame rate); odd sizes as "484×640". */
     val qualityLabel: String
         get() {
-            val p = minOf(width, height)
-            return if (p <= 0) "" else if (frameRate > 0) "${p}p$frameRate" else "${p}p"
+            val size = ExportSizing.label(width, height)
+            return if (size.endsWith("p") && frameRate > 0) "$size$frameRate" else size
         }
+
+    val fingerprint: String get() = VideoSession.fingerprint(durationMs, width, height, sizeBytes)
 }
 
 object VideoProbe {
@@ -46,7 +52,13 @@ object VideoProbe {
         } finally {
             mmr.release()
         }
-        return VideoInfo(duration, w, h, frameRate(context, uri), hasAudio, isMatroska(context, uri))
+        return VideoInfo(duration, w, h, frameRate(context, uri), hasAudio, isMatroska(context, uri), sizeOf(context, uri))
+    }
+
+    private fun sizeOf(context: Context, uri: Uri): Long = try {
+        context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length.coerceAtLeast(0) } ?: 0
+    } catch (_: Exception) {
+        0
     }
 
     /** The file starts with the EBML magic 1A 45 DF A3 (WebM, MKV). */

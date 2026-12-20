@@ -1,0 +1,6 @@
+First public test build.
+• Live and dry fire shot timer: start beep, par times, splits, auto reps
+• Guided setup, dry-fire safety checklist, "dry fire is over" confirmation
+• Shot detection presets, sensitivity and 3-shot calibration
+• Drills with presets or your own, History with CSV export
+• Video scoring: finds the beep and shots, hit factor, exports a 720p/1080p copy with your time, splits and score

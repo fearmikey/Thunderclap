@@ -4,6 +4,7 @@ package com.fearmikey.thunderclap.video
 
 import android.content.ContentValues
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.PorterDuff
@@ -12,14 +13,19 @@ import android.os.Environment
 import android.os.SystemClock
 import android.provider.MediaStore
 import androidx.annotation.OptIn
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MimeTypes
-import androidx.media3.common.util.UnstableApi
+import androidx.core.graphics.createBitmap
 import androidx.media3.common.Effect
-import androidx.media3.effect.CanvasOverlay
-import androidx.media3.effect.TextureOverlay
-import androidx.media3.effect.OverlayEffect
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Metadata
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.Clock
+import androidx.media3.common.util.Size
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.container.Mp4TimestampData
+import androidx.media3.effect.BitmapOverlay
+import androidx.media3.effect.OverlayEffect
+import androidx.media3.effect.Presentation
+import androidx.media3.effect.TextureOverlay
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultAssetLoaderFactory
 import androidx.media3.transformer.DefaultDecoderFactory
@@ -27,8 +33,10 @@ import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.InAppMp4Muxer
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
+import com.fearmikey.thunderclap.core.HudFrameKey
 import com.fearmikey.thunderclap.core.OverlayStyle
 import com.fearmikey.thunderclap.core.Scorecard
 import com.fearmikey.thunderclap.core.ShotString
@@ -37,19 +45,55 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** Draws the HUD on every exported frame, timed from the frame's presentation time. */
+/**
+ * Draws the HUD on every exported frame, timed from the frame's presentation time. The bitmap is
+ * redrawn (and uploaded to the GPU again) only when the HUD changes ([HudFrameKey]): before the
+ * beep and after the last shot it is static, which saves most of the per-frame work on long clips.
+ */
 class HudCanvasOverlay(
     labels: HudLabels,
     private val string: ShotString,
     private val beepMs: Long,
     private val style: OverlayStyle,
     private val score: Scorecard? = null,
-) : CanvasOverlay(/* useInputFrameSize = */ true) {
+) : BitmapOverlay() {
     private val renderer = HudRenderer(labels)
+    private var size: Size? = null
+    private var bitmap: Bitmap? = null
+    private var canvas: Canvas? = null
+    private var lastKey = Long.MIN_VALUE
 
-    override fun onDraw(canvas: Canvas, presentationTimeUs: Long) {
-        canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-        renderer.draw(canvas, canvas.width, canvas.height, string, presentationTimeUs / 1000 - beepMs, style, score = score)
+    override fun configure(videoSize: Size) {
+        super.configure(videoSize)
+        size = videoSize
+    }
+
+    override fun getBitmap(presentationTimeUs: Long): Bitmap {
+        val sz = checkNotNull(size)
+        var b = bitmap
+        if (b == null || b.width != sz.width || b.height != sz.height) {
+            b?.recycle()
+            b = createBitmap(sz.width, sz.height)
+            bitmap = b
+            canvas = Canvas(b)
+            lastKey = Long.MIN_VALUE
+        }
+        val tMs = presentationTimeUs / 1000 - beepMs
+        val key = HudFrameKey.of(string, tMs, score?.officialTimeMs)
+        if (key != lastKey) {
+            lastKey = key
+            val c = checkNotNull(canvas)
+            c.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+            renderer.draw(c, sz.width, sz.height, string, tMs, style, score = score)
+        }
+        return b
+    }
+
+    override fun release() {
+        super.release()
+        bitmap?.recycle()
+        bitmap = null
+        canvas = null
     }
 }
 
@@ -72,39 +116,39 @@ class OverlayExporter(private val context: Context) {
 
     val running: Boolean get() = transformer != null
 
+    /** Everything one export needs. [outputShortSide] null = keep the source size. */
+    data class Job(
+        val source: Uri,
+        val string: ShotString,
+        val beepMs: Long,
+        val style: OverlayStyle,
+        val score: Scorecard,
+        val hasAudio: Boolean,
+        val transcodeAudio: Boolean,
+        val outputShortSide: Int?,
+    )
+
     /** Starts the export; [onRendered] runs on the main thread when Transformer finishes. */
-    fun start(
-        source: Uri,
-        string: ShotString,
-        beepMs: Long,
-        style: OverlayStyle,
-        score: Scorecard,
-        hasAudio: Boolean,
-        transcodeAudio: Boolean,
-        onRendered: (file: File?, error: String?) -> Unit,
-    ) {
+    fun start(job: Job, onRendered: (file: File?, error: String?) -> Unit) {
         check(transformer == null)
         startedAt = SystemClock.elapsedRealtime()
-        run(source, string, beepMs, style, score, hasAudio, transcodeAudio, onRendered, retriesLeft = 2)
+        run(job, onRendered, retriesLeft = 2)
     }
 
-    private fun run(
-        source: Uri,
-        string: ShotString,
-        beepMs: Long,
-        style: OverlayStyle,
-        score: Scorecard,
-        hasAudio: Boolean,
-        transcodeAudio: Boolean,
-        onRendered: (file: File?, error: String?) -> Unit,
-        retriesLeft: Int,
-    ) {
+    private fun run(job: Job, onRendered: (file: File?, error: String?) -> Unit, retriesLeft: Int) {
         val out = File(context.cacheDir, "export-${SystemClock.elapsedRealtime()}.mp4")
         tempFile = out
-        val overlay = HudCanvasOverlay(HudLabels.from(context), string, beepMs, style, score)
-        val item = EditedMediaItem.Builder(MediaItem.fromUri(source))
-            .setRemoveAudio(!style.keepAudio || !hasAudio)
-            .setEffects(Effects(ImmutableList.of(), ImmutableList.of<Effect>(OverlayEffect(ImmutableList.of<TextureOverlay>(overlay)))))
+        val overlay = HudCanvasOverlay(HudLabels.from(context), job.string, job.beepMs, job.style, job.score)
+        // Scale first, so the overlay bitmap and every GPU texture after it are output-sized: a
+        // 1080p or 4K source exported at 720p needs a fraction of the memory (the 1080p export ran
+        // the emulator out of memory with full-size textures).
+        val video = buildList<Effect> {
+            job.outputShortSide?.let { add(Presentation.createForShortSide(it)) }
+            add(OverlayEffect(ImmutableList.of<TextureOverlay>(overlay)))
+        }
+        val item = EditedMediaItem.Builder(MediaItem.fromUri(job.source))
+            .setRemoveAudio(!job.style.keepAudio || !job.hasAudio)
+            .setEffects(Effects(ImmutableList.of(), ImmutableList.copyOf(video)))
             .build()
         val decoders = DefaultDecoderFactory.Builder(context)
             .setEnableDecoderFallback(true)
@@ -117,8 +161,11 @@ class OverlayExporter(private val context: Context) {
                 // wrong pre-skip (14337 samples) into the MP4, so the audio played 0.3 s ahead of the
                 // picture and the HUD. Everything from MP4 passes through: re-encoding Opus from MP4
                 // dropped 0.29 s instead, while its passthrough stays in sync (Media3 1.11.1).
-                if (transcodeAudio) setAudioMimeType(MimeTypes.AUDIO_AAC)
+                if (job.transcodeAudio) setAudioMimeType(MimeTypes.AUDIO_AAC)
             }
+            // The export is a new video made now: the source's capture date would file it weeks back
+            // in the gallery, next to the original.
+            .setMuxerFactory(InAppMp4Muxer.Factory(::stampNow))
             .setAssetLoaderFactory(DefaultAssetLoaderFactory(context, decoders, Clock.DEFAULT, null))
             .addListener(object : Transformer.Listener {
                 override fun onCompleted(composition: Composition, exportResult: ExportResult) {
@@ -132,7 +179,7 @@ class OverlayExporter(private val context: Context) {
                     // A decoder that fails mid-stream: skip it and start over with the next one.
                     val bad = exportException.codecInfo?.takeIf { it.isDecoder }?.name
                     if (bad != null && retriesLeft > 0 && CodecFallback.markFailed(bad)) {
-                        run(source, string, beepMs, style, score, hasAudio, transcodeAudio, onRendered, retriesLeft - 1)
+                        run(job, onRendered, retriesLeft - 1)
                     } else {
                         onRendered(null, exportException.errorCodeName)
                     }
@@ -141,6 +188,12 @@ class OverlayExporter(private val context: Context) {
             .build()
         transformer = t
         t.start(item, out.absolutePath)
+    }
+
+    private fun stampNow(entries: MutableSet<Metadata.Entry>) {
+        entries.removeAll { it is Mp4TimestampData }
+        val now = Mp4TimestampData.unixTimeToMp4TimeSeconds(System.currentTimeMillis())
+        entries.add(Mp4TimestampData(now, now))
     }
 
     /** Percent done (0..100) or null when unknown. */
@@ -161,10 +214,12 @@ class OverlayExporter(private val context: Context) {
     /** Copies the rendered file into Movies/Thunderclap and deletes the temp file. */
     suspend fun saveToMovies(file: File, displayName: String): Result = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
+        val now = System.currentTimeMillis()
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
             put(MediaStore.Video.Media.MIME_TYPE, MimeTypes.VIDEO_MP4)
             put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/" + FOLDER)
+            put(MediaStore.Video.Media.DATE_TAKEN, now)
             put(MediaStore.Video.Media.IS_PENDING, 1)
         }
         val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -172,7 +227,14 @@ class OverlayExporter(private val context: Context) {
         try {
             uri = resolver.insert(collection, values) ?: return@withContext Result.Failed("MediaStore insert failed")
             resolver.openOutputStream(uri)!!.use { os -> file.inputStream().use { it.copyTo(os) } }
-            resolver.update(uri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
+            resolver.update(
+                uri,
+                ContentValues().apply {
+                    put(MediaStore.Video.Media.IS_PENDING, 0)
+                    put(MediaStore.Video.Media.DATE_TAKEN, now)
+                },
+                null, null,
+            )
             Result.Saved(uri)
         } catch (e: Exception) {
             uri?.let { runCatching { resolver.delete(it, null, null) } }

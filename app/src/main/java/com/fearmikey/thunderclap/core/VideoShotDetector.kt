@@ -155,6 +155,53 @@ object VideoShotDetector {
     }
 
     /**
+     * Onset of the shot nearest to [centerSample] within [radiusSamples]: among the high-band jumps
+     * of at least [minRiseDb] (each taken at its steepest frame), the closest one, with its onset
+     * found the way [detect] finds onsets; null when nothing there jumps. A shot added or dragged by
+     * hand snaps to it, so its split matches what detection would have given.
+     */
+    fun onsetNear(
+        samples: FloatArray,
+        sampleRate: Int,
+        env: Envelope,
+        centerSample: Long,
+        radiusSamples: Long,
+        minRiseDb: Double = VideoDetectionConfig().riseDb,
+    ): Long? {
+        val e = env.energyDb
+        val n = e.size
+        if (n < 3) return null
+        val hopMs = env.hopSamples * 1000.0 / sampleRate
+        val k = max(1, (VideoDetectionConfig().riseWindowMs / hopMs).roundToInt())
+        val look = max(1, (LOOK_MS / hopMs).roundToInt())
+        fun frameOf(sample: Long) = ((sample - env.winSamples / 2) / env.hopSamples).toInt().coerceIn(1, n - 2)
+        val lo = frameOf(centerSample - radiusSamples)
+        val hi = frameOf(centerSample + radiusSamples)
+        fun base(i: Int): Double {
+            var m = Double.MAX_VALUE
+            for (j in max(0, i - k) until i) if (e[j] < m) m = e[j]
+            return m
+        }
+        fun rise(i: Int) = e[i] - base(i)
+        var best = -1
+        var bestD = Long.MAX_VALUE
+        for (i in lo..hi) {
+            val r = rise(i)
+            if (r < minRiseDb || r < rise(i - 1) || r < rise(i + 1)) continue
+            val d = kotlin.math.abs(env.sampleOf(i) - centerSample)
+            if (d < bestD) { best = i; bestD = d }
+        }
+        if (best < 0) return null
+        val b = base(best)
+        var top = best
+        for (j in best until minOf(n, best + look)) if (e[j] > e[top]) top = j
+        val half = b + (e[top] - b) / 2
+        var on = max(0, best - k)
+        while (on < top && e[on] < half) on++
+        return refineOnset(samples, env.sampleOf(on) - env.winSamples / 2, env.sampleOf(top) + env.winSamples / 2)
+    }
+
+    /**
      * Sample-accurate onset inside [from, to): the first sample whose first difference (a crude
      * high-pass, so rumble and AGC drift don't count) reaches half of the largest one in the range.
      */

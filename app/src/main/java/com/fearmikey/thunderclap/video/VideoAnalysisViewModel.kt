@@ -3,12 +3,14 @@
 package com.fearmikey.thunderclap.video
 
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
+import androidx.annotation.OptIn
+import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -18,7 +20,11 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.fearmikey.thunderclap.core.BeepCandidate
 import com.fearmikey.thunderclap.core.DetectionConfig
 import com.fearmikey.thunderclap.core.DetectionPreset
+import com.fearmikey.thunderclap.core.ExportSize
+import com.fearmikey.thunderclap.core.ExportSizing
 import com.fearmikey.thunderclap.core.HitZone
+import com.fearmikey.thunderclap.core.Hits
+import com.fearmikey.thunderclap.core.MediaTime
 import com.fearmikey.thunderclap.core.OverlayStyle
 import com.fearmikey.thunderclap.core.PowerFactor
 import com.fearmikey.thunderclap.core.Scorecard
@@ -26,6 +32,7 @@ import com.fearmikey.thunderclap.core.ShotString
 import com.fearmikey.thunderclap.core.VideoAnalysis
 import com.fearmikey.thunderclap.core.VideoAudio
 import com.fearmikey.thunderclap.core.VideoMarkers
+import com.fearmikey.thunderclap.core.VideoSession
 import com.fearmikey.thunderclap.core.VideoShotDetector
 import com.fearmikey.thunderclap.core.Waveform
 import kotlinx.coroutines.CancellationException
@@ -54,6 +61,8 @@ sealed interface ExportState {
     data object Saving : ExportState
     data class Saved(val uri: Uri) : ExportState
     data class Failed(val message: String) : ExportState
+    /** Stopped by the user; nothing was saved. */
+    data object Cancelled : ExportState
 }
 
 data class VideoUiState(
@@ -70,27 +79,46 @@ data class VideoUiState(
     val parTimesMs: List<Long> = emptyList(),
     val style: OverlayStyle = OverlayStyle(),
     val export: ExportState = ExportState.Idle,
+    val exportSize: ExportSize = ExportSize.DEFAULT,
     val canUndo: Boolean = false,
     val sampleRate: Int = 0,
     /** Hits, power factor and official time entered for this clip (not tied to a timer session). */
     val score: Scorecard = Scorecard(),
     /** With [AnalysisIssue.TOO_LONG]: about the longest clip this phone can analyze (0 = unknown). */
     val maxMinutes: Int = 0,
+    /** Markers were changed by hand since the last detection (re-detecting would replace them). */
+    val markersEdited: Boolean = false,
+    /** Set once when earlier work on this clip was restored (the screen says so, then clears it). */
+    val restoredAtMs: Long? = null,
 ) {
     val string: ShotString get() = markers.toShotString(parTimesMs)
     val beepFreqHz: Double? get() = beepCandidates.getOrNull(beepIndex)?.freqHz
     val hasAudio: Boolean get() = issue != AnalysisIssue.NO_AUDIO
+    val exporting: Boolean get() = export is ExportState.Running || export is ExportState.Saving
 }
 
 /**
  * Video analysis state: picked clip, decoded audio, editable markers, overlay style and export.
- * Owns the preview ExoPlayer so it survives configuration changes.
+ * Owns the preview ExoPlayer so it survives configuration changes. The work on each clip is saved
+ * ([VideoSessionStore]) as it changes, so leaving the screen never loses it.
  */
 class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
+    private val prefs = OverlayPrefs(app)
+    private val sessions = VideoSessionStore(app)
+
     private val _state = MutableStateFlow(
-        OverlayPrefs(app).let { VideoUiState(style = it.load(), score = Scorecard(powerFactor = it.loadPowerFactor())) },
+        VideoUiState(
+            style = prefs.load(),
+            score = Scorecard(powerFactor = prefs.loadPowerFactor()),
+            preset = prefs.loadPreset(),
+            exportSize = prefs.loadExportSize(),
+        ),
     )
     val state: StateFlow<VideoUiState> = _state.asStateFlow()
+
+    /** The last clip worked on, when it can still be opened (the intro screen offers to continue it). */
+    private val _resumable = MutableStateFlow<VideoSession?>(null)
+    val resumable: StateFlow<VideoSession?> = _resumable.asStateFlow()
 
     val player: ExoPlayer = ExoPlayer.Builder(app)
         .setRenderersFactory(
@@ -125,10 +153,31 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
     private var shotEnvelope: VideoShotDetector.Envelope? = null
     private var loadJob: Job? = null
     private var exportJob: Job? = null
+    private var saveJob: Job? = null
     private val exporter = OverlayExporter(app)
-    private val prefs = OverlayPrefs(app)
     private val undo = ArrayDeque<VideoMarkers>()
     private var parFromCaller: List<Long> = emptyList()
+    /** What the last detection found; markers that differ were edited by hand. */
+    private var autoMarkers: VideoMarkers? = null
+    /** Preview position to return to after an export (the player is stopped while it renders). */
+    private var resumeAtMs: Long? = null
+
+    init {
+        ExportNotifier.onCancel = { cancelExport() }
+        viewModelScope.launch {
+            var last: VideoSession? = null
+            _state.collect { st ->
+                val s = sessionOf(st) ?: return@collect
+                if (last != null && s.copy(savedAtMs = 0) == last!!.copy(savedAtMs = 0)) return@collect
+                last = s
+                saveJob?.cancel()
+                saveJob = launch(Dispatchers.IO) {
+                    delay(400)
+                    sessions.save(s)
+                }
+            }
+        }
+    }
 
     /** Par handed in by the caller (drill); applied when it changes or nothing was set yet. */
     fun setCallerPar(par: List<Long>) {
@@ -140,20 +189,25 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
 
     fun open(uri: Uri) {
         cancelExport()
+        flushSave()
         loadJob?.cancel()
-        audio = null; envelope = null; shotEnvelope = null; undo.clear(); playerRetries = 0
+        audio = null; envelope = null; shotEnvelope = null; undo.clear(); playerRetries = 0; autoMarkers = null
+        resumeAtMs = null
+        val app = getApplication<Application>()
+        // Keep read access to the clip across restarts, so the work on it can be continued later.
+        runCatching { app.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         _state.update {
             VideoUiState(
                 phase = LoadPhase.DECODING, uri = uri, preset = it.preset, parTimesMs = it.parTimesMs, style = it.style,
-                score = Scorecard(powerFactor = it.score.powerFactor),
+                score = Scorecard(powerFactor = it.score.powerFactor), exportSize = it.exportSize,
             )
         }
         player.setMediaItem(MediaItem.fromUri(uri))
         player.prepare()
         player.pause()
-        val app = getApplication<Application>()
         loadJob = viewModelScope.launch {
             val info = withContext(Dispatchers.IO) { VideoProbe.read(app, uri) }
+            val saved = withContext(Dispatchers.IO) { sessions.find(uri, info.fingerprint.takeIf { info.sizeBytes > 0 }) }
             _state.update { it.copy(info = info) }
             val t0 = SystemClock.elapsedRealtime()
             val decoded = try {
@@ -165,6 +219,7 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: ClipTooLongException) {
                 Log.w(TAG, "audio too long for the heap (max ~${e.maxMinutes} min)")
                 _state.update { it.copy(phase = LoadPhase.READY, issue = AnalysisIssue.TOO_LONG, maxMinutes = e.maxMinutes) }
+                saved?.let { restore(it, emptyList()) }
                 return@launch
             } catch (e: Exception) {
                 Log.i(TAG, "no decodable audio: $e")
@@ -172,6 +227,7 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (decoded == null) {
                 _state.update { it.copy(phase = LoadPhase.READY, issue = AnalysisIssue.NO_AUDIO) }
+                saved?.let { restore(it, emptyList()) }
                 return@launch
             }
             val t1 = SystemClock.elapsedRealtime()
@@ -191,13 +247,50 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
             envelope = env
             envelopeStartMs = decoded.startMs
             _state.update { it.copy(beepCandidates = cands, sampleRate = decoded.sampleRate) }
-            if (cands.isEmpty()) {
-                _state.update { it.copy(phase = LoadPhase.READY, issue = AnalysisIssue.NO_BEEP) }
-            } else {
-                analyzeFrom(cands[0], 0, pushUndo = false)
-                _state.update { it.copy(phase = LoadPhase.READY) }
+            when {
+                saved != null && saved.markers.beepMs != null -> {
+                    restore(saved, cands)
+                    _state.update { it.copy(phase = LoadPhase.READY) }
+                }
+                cands.isEmpty() -> _state.update { it.copy(phase = LoadPhase.READY, issue = AnalysisIssue.NO_BEEP) }
+                else -> {
+                    analyzeFrom(cands[0], 0, pushUndo = false)
+                    _state.update { it.copy(phase = LoadPhase.READY) }
+                }
             }
         }
+    }
+
+    /** Puts saved work back: markers, preset, par, hits and official time. */
+    private fun restore(s: VideoSession, cands: List<BeepCandidate>) {
+        Log.i(TAG, "restored session from ${s.savedAtMs}: beep ${s.markers.beepMs}, ${s.markers.shotsMs.size} shots")
+        autoMarkers = if (s.edited) null else s.markers
+        _state.update {
+            it.copy(
+                markers = s.markers,
+                beepIndex = s.beepIndex.takeIf { i -> i in cands.indices } ?: -1,
+                preset = s.preset,
+                parTimesMs = if (s.parTimesMs.isEmpty() && parFromCaller.isNotEmpty()) parFromCaller else s.parTimesMs,
+                score = s.score,
+                issue = if (s.markers.beepMs != null && it.issue != AnalysisIssue.NO_AUDIO) null else it.issue,
+                markersEdited = s.edited,
+                restoredAtMs = s.savedAtMs,
+            )
+        }
+    }
+
+    fun consumeRestored() = _state.update { it.copy(restoredAtMs = null) }
+
+    /** Opens the clip of [s] again (from the intro screen's "Continue"). */
+    fun resume(s: VideoSession) = open(s.uri.toUri())
+
+    /** Overflow "Start over": detects the beep and shots again and clears hits and official time. */
+    fun startOver() {
+        val st = _state.value
+        _state.update { it.copy(score = Scorecard(powerFactor = it.score.powerFactor)) }
+        val c = st.beepCandidates.firstOrNull()
+        if (c != null) viewModelScope.launch { analyzeFrom(c, 0) }
+        else setMarkers(VideoMarkers()) { it.copy(beepIndex = -1) }
     }
 
     private suspend fun analyzeFrom(beep: BeepCandidate, index: Int, pushUndo: Boolean = true) {
@@ -205,12 +298,15 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
         val st = _state.value
         val cands = if (index >= 0) st.beepCandidates else listOf(beep)
         val m = withContext(Dispatchers.Default) {
-            val env = shotEnvelope ?: VideoShotDetector.envelope(a.samples, a.sampleRate).also { shotEnvelope = it }
-            VideoAnalysis.markersFromBeep(a, beep, cands, DetectionConfig.preset(st.preset), env = env)
+            VideoAnalysis.markersFromBeep(a, beep, cands, DetectionConfig.preset(st.preset), env = envelopeFor(a))
         }
         Log.i(TAG, "markers: beep ${m.beepMs} ms, shots ${m.shotsMs} (${st.preset})")
+        autoMarkers = m
         setMarkers(m, pushUndo) { it.copy(beepIndex = index, issue = null) }
     }
+
+    private fun envelopeFor(a: VideoAudio): VideoShotDetector.Envelope =
+        shotEnvelope ?: VideoShotDetector.envelope(a.samples, a.sampleRate).also { shotEnvelope = it }
 
     /** "Change" -> another detected candidate: re-detects the shots after it. */
     fun pickBeep(index: Int) {
@@ -235,9 +331,11 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
     fun moveBeep(ms: Long, pushUndo: Boolean) =
         setMarkers(_state.value.markers.withBeep(ms), pushUndo) { it.copy(beepIndex = -1) }
 
+    /** Switches Outdoor/Indoor and detects again (the screen asks first when markers were edited; Undo brings them back). */
     fun setPreset(p: DetectionPreset) {
         if (p == _state.value.preset) return
         _state.update { it.copy(preset = p) }
+        prefs.savePreset(p)
         val st = _state.value
         val a = audio ?: return
         val beepMs = st.markers.beepMs ?: return
@@ -247,7 +345,15 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setPar(par: List<Long>) = _state.update { it.copy(parTimesMs = par) }
 
-    fun addShot(ms: Long) = setMarkers(_state.value.markers.withShotAdded(ms))
+    /** Adds a shot at [ms], snapped to the shot heard nearest to it. Returns the new marker's index. */
+    fun addShot(ms: Long): Int {
+        val cur = _state.value.markers
+        // Never stack a second marker on one that is already there: then the time is used as given.
+        val t = snapped(ms, VideoAnalysis.ADD_SNAP_MS).takeIf { s -> cur.shotsMs.none { kotlin.math.abs(it - s) < 10 } } ?: ms
+        val m = cur.withShotAdded(t)
+        setMarkers(m)
+        return m.shotsMs.indexOf(t.coerceAtLeast(0))
+    }
 
     fun removeShot(index: Int) = setMarkers(_state.value.markers.withShotRemoved(index))
 
@@ -258,17 +364,37 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
         return i
     }
 
+    /** End of a drag: the marker snaps to the shot heard within a few ms (no extra undo step). Returns its index. */
+    fun snapShot(index: Int): Int {
+        val cur = _state.value.markers.shotsMs.getOrNull(index) ?: return index
+        val t = snapped(cur)
+        if (t == cur) return index
+        val (m, i) = _state.value.markers.withShotMoved(index, t)
+        setMarkers(m, pushUndo = false)
+        return i
+    }
+
+    private fun snapped(ms: Long, radiusMs: Long = VideoAnalysis.SNAP_MS): Long {
+        val a = audio ?: return ms
+        return VideoAnalysis.snapToShot(a, envelopeFor(a), ms, radiusMs)
+    }
+
     fun undo() {
         val prev = undo.removeLastOrNull() ?: return
-        _state.update { it.copy(markers = prev, canUndo = undo.isNotEmpty()) }
+        _state.update { it.copy(markers = prev, canUndo = undo.isNotEmpty(), markersEdited = prev != autoMarkers) }
+    }
+
+    /** Snackbar "Undo": only while the markers are still what that one edit left (never a later edit). */
+    fun undoIfCurrent(after: VideoMarkers) {
+        if (_state.value.markers == after) undo()
     }
 
     private fun setMarkers(m: VideoMarkers, pushUndo: Boolean = true, extra: (VideoUiState) -> VideoUiState = { it }) {
-        if (pushUndo) {
+        if (pushUndo && m != _state.value.markers) {
             undo.addLast(_state.value.markers)
             while (undo.size > 50) undo.removeFirst()
         }
-        _state.update { extra(it.copy(markers = m, canUndo = undo.isNotEmpty())) }
+        _state.update { extra(it.copy(markers = m, canUndo = undo.isNotEmpty(), markersEdited = m != autoMarkers)) }
     }
 
     // ---- scoring
@@ -276,6 +402,10 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
     /** Tap on a hit zone: +1, the small minus: -1 (never below 0). */
     fun addHit(zone: HitZone, delta: Int) =
         _state.update { it.copy(score = it.score.copy(hits = it.score.hits.plus(zone, delta))) }
+
+    /** Long press on a hit zone: type the count. */
+    fun setHits(zone: HitZone, count: Int) =
+        _state.update { it.copy(score = it.score.copy(hits = it.score.hits.plus(zone, count.coerceIn(0, 999) - it.score.hits.count(zone)))) }
 
     fun setPowerFactor(pf: PowerFactor) {
         _state.update { it.copy(score = it.score.copy(powerFactor = pf)) }
@@ -301,6 +431,11 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
         prefs.save(s)
     }
 
+    fun setExportSize(s: ExportSize) {
+        _state.update { it.copy(exportSize = s) }
+        prefs.saveExportSize(s)
+    }
+
     // ---- export
 
     fun startExport() {
@@ -308,63 +443,158 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
         val uri = st.uri ?: return
         val beep = st.markers.beepMs ?: return
         if (exporter.running) return
-        player.pause()
-        _state.update { it.copy(export = ExportState.Running(0, null)) }
-        exporter.start(uri, st.string, beep, st.style, st.score, st.hasAudio && st.info?.hasAudio != false, st.info?.matroska == true) { file, error ->
+        // The preview's decoder and surfaces are released while the export renders: two full-size
+        // decoders at once is what runs a phone (or the emulator) out of codec instances and memory.
+        resumeAtMs = player.currentPosition
+        player.stop()
+        val info = st.info
+        val target = if (info != null) ExportSizing.targetShortSide(info.width, info.height, st.exportSize) else st.exportSize.shortSide
+        val job = OverlayExporter.Job(
+            source = uri, string = st.string, beepMs = beep, style = st.style, score = st.score,
+            hasAudio = st.hasAudio && info?.hasAudio != false, transcodeAudio = info?.matroska == true,
+            outputShortSide = target,
+        )
+        setExport(ExportState.Running(0, null))
+        ExportService.start(getApplication())
+        Log.i(TAG, "export: ${info?.width}x${info?.height} -> short side ${target ?: "source"}")
+        exporter.start(job) { file, error ->
             exportJob?.cancel()
+            restorePlayer()
             if (file == null) {
                 Log.w(TAG, "export failed after ${exporter.elapsedMs()} ms: $error")
-                _state.update { it.copy(export = ExportState.Failed(error ?: "")) }
+                setExport(ExportState.Failed(error ?: ""))
                 return@start
             }
-            _state.update { it.copy(export = ExportState.Saving) }
+            setExport(ExportState.Saving)
             Log.i(TAG, "export rendered in ${exporter.elapsedMs()} ms, ${file.length() / 1000} kB")
             exportJob = viewModelScope.launch {
                 val r = exporter.saveToMovies(file, exportName())
-                _state.update {
-                    it.copy(
-                        export = when (r) {
-                            is OverlayExporter.Result.Saved -> ExportState.Saved(r.uri)
-                            is OverlayExporter.Result.Failed -> ExportState.Failed(r.message)
-                            OverlayExporter.Result.Cancelled -> ExportState.Idle
-                        },
-                    )
-                }
+                setExport(
+                    when (r) {
+                        is OverlayExporter.Result.Saved -> ExportState.Saved(r.uri)
+                        is OverlayExporter.Result.Failed -> ExportState.Failed(r.message)
+                        OverlayExporter.Result.Cancelled -> ExportState.Cancelled
+                    },
+                )
             }
         }
         exportJob = viewModelScope.launch {
             while (isActive && exporter.running) {
                 val p = exporter.progress()
                 if (p != null) {
-                    val eta = com.fearmikey.thunderclap.core.MediaTime.etaMs(exporter.elapsedMs(), p)
-                    _state.update { s -> if (s.export is ExportState.Running) s.copy(export = ExportState.Running(p, eta)) else s }
+                    val eta = MediaTime.etaMs(exporter.elapsedMs(), p)
+                    if (_state.value.export is ExportState.Running) setExport(ExportState.Running(p, eta))
                 }
                 delay(250)
             }
         }
     }
 
-    fun cancelExport() {
-        if (exporter.running) exporter.cancel()
-        exportJob?.cancel()
-        _state.update { if (it.export is ExportState.Running) it.copy(export = ExportState.Idle) else it }
+    private fun setExport(e: ExportState) {
+        _state.update { it.copy(export = e) }
+        val notice = when (e) {
+            is ExportState.Running -> ExportNotice.Running(e.percent, e.etaMs)
+            ExportState.Saving -> ExportNotice.Saving
+            is ExportState.Saved -> ExportNotice.Saved(e.uri)
+            is ExportState.Failed -> ExportNotice.Failed
+            ExportState.Cancelled, ExportState.Idle -> ExportNotice.Gone
+        }
+        // The notification only changes with the percentage (the ETA ticks every 250 ms).
+        val cur = ExportNotifier.notice.value
+        if (!(notice is ExportNotice.Running && cur is ExportNotice.Running && cur.percent == notice.percent)) {
+            ExportNotifier.notice.value = notice
+        }
     }
 
-    fun clearExportResult() = _state.update { it.copy(export = ExportState.Idle) }
+    private fun restorePlayer() {
+        val at = resumeAtMs ?: return
+        resumeAtMs = null
+        if (_state.value.uri == null) return
+        player.prepare()
+        player.seekTo(at)
+    }
 
-    /** Leaving the screen for good: stop everything and forget the clip. */
+    fun cancelExport() {
+        val wasRunning = _state.value.exporting
+        if (exporter.running) exporter.cancel()
+        exportJob?.cancel()
+        restorePlayer()
+        if (wasRunning) setExport(ExportState.Cancelled)
+    }
+
+    fun clearExportResult() = setExport(ExportState.Idle)
+
+    /** The video screen became visible / hidden (no "saved" notification while it is visible). */
+    fun setScreenVisible(visible: Boolean) {
+        ExportNotifier.screenVisible = visible
+        if (visible) ExportService.clearDone(getApplication())
+    }
+
+    /** Leaving the screen for good: stop everything and forget the clip (its work stays saved). */
     fun reset() {
         cancelExport()
+        flushSave()
         loadJob?.cancel()
         player.stop()
         player.clearMediaItems()
-        audio = null; envelope = null; shotEnvelope = null; undo.clear()
-        _state.update { VideoUiState(style = it.style, score = Scorecard(powerFactor = it.score.powerFactor)) }
+        audio = null; envelope = null; shotEnvelope = null; undo.clear(); autoMarkers = null
+        _state.update {
+            VideoUiState(style = it.style, score = Scorecard(powerFactor = it.score.powerFactor), preset = prefs.loadPreset(), exportSize = it.exportSize)
+        }
         parFromCaller = emptyList()
+        if (ExportNotifier.notice.value !is ExportNotice.Gone) ExportNotifier.notice.value = ExportNotice.Gone
+        refreshResumable()
+    }
+
+    /** Writes the current clip's work right away (leaving the screen or opening another clip). */
+    private fun flushSave() {
+        val s = sessionOf(_state.value) ?: return
+        saveJob?.cancel()
+        sessions.save(s)
+    }
+
+    private fun sessionOf(st: VideoUiState): VideoSession? {
+        val uri = st.uri ?: return null
+        if (st.phase != LoadPhase.READY) return null
+        if (st.markers.beepMs == null && st.score.hits == Hits() && st.score.officialTimeMs == null) return null
+        return VideoSession(
+            uri = uri.toString(),
+            fingerprint = st.info?.takeIf { it.sizeBytes > 0 }?.fingerprint.orEmpty(),
+            savedAtMs = System.currentTimeMillis(),
+            markers = st.markers,
+            beepIndex = st.beepIndex,
+            preset = st.preset,
+            parTimesMs = st.parTimesMs,
+            score = st.score,
+            edited = st.markersEdited,
+        )
+    }
+
+    private fun refreshResumable() {
+        viewModelScope.launch { findResumable() }
+    }
+
+    /** The last clip worked on, if it can still be opened; also published as [resumable]. */
+    suspend fun findResumable(): VideoSession? = withContext(Dispatchers.IO) {
+        val app = getApplication<Application>()
+        val s = sessions.latest()
+        val readable = s != null && runCatching {
+            app.contentResolver.openAssetFileDescriptor(s.uri.toUri(), "r")?.use { true } ?: false
+        }.getOrDefault(false)
+        (if (readable) s else null).also { _resumable.value = it }
+    }
+
+    /** First visit: show the intro instead of jumping straight into the photo picker. */
+    fun takeFirstVisit(): Boolean {
+        val first = !prefs.introSeen
+        if (first) prefs.introSeen = true
+        return first
     }
 
     override fun onCleared() {
         cancelExport()
+        flushSave()
+        if (ExportNotifier.onCancel != null) ExportNotifier.onCancel = null
         player.release()
     }
 

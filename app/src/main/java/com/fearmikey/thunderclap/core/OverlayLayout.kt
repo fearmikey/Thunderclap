@@ -22,6 +22,8 @@ data class OverlayStyle(
     val keepAudio: Boolean = true,
     /** Show the hit factor panel once the string is done (only when hits were entered). */
     val showScore: Boolean = true,
+    /** The small "THUNDERCLAP" label at the top of the timer panel. */
+    val showBrand: Boolean = true,
 ) {
     init { require(sizePercent in MIN_SIZE..MAX_SIZE) }
 

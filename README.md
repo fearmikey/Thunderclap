@@ -10,7 +10,7 @@ A free and open-source shot timer for Android, for live fire and dry fire.
 - **Dry fire**: a safety checklist before every session, trigger-click detection or par-only mode, auto-repeat with rest between reps, and a "dry fire is over" confirmation at the end, said out loud or tapped (both optional)
 - **Drills**: Bill Drill, F.A.S.T., El Presidente, Mozambique, draw to first shot, or your own; edited built-in drills can be reset to their defaults
 - **History**: every string of a session, CSV export
-- **Video analysis**: pick a match video from your library, Thunderclap finds the timer's start beep and your shots in the audio and exports a copy with your running time and splits burned in
+- **Video analysis**: pick a match video from your library, Thunderclap finds the timer's start beep and your shots in the audio and exports a copy (720p or 1080p) with your running time and splits burned in. Your work on each clip is saved, and the export runs in the background with a progress notification
 - **Video scoring**: enter your hits (A/C/D, misses, no-shoots, procedurals, Major or Minor) and an optional official time, and the export shows your hit factor after the last shot. No timer session needed: open it straight from the home screen
 - **Full-screen playback**: watch the clip full screen with the live HUD and scrub to any shot; landscape clips turn the screen sideways
 

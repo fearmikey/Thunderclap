@@ -92,24 +92,27 @@ internal fun GoButton(text: String, icon: ImageVector, onClick: () -> Unit, modi
     }
 }
 
-/** Mockup `.round` + `.cap`: round secondary action with a caption. */
+/** Mockup `.round` + `.cap`: round secondary action with a caption ([compact]: smaller, no caption, for landscape). */
 @Composable
-internal fun RoundAction(icon: ImageVector, caption: String, onClick: () -> Unit) {
+internal fun RoundAction(icon: ImageVector, caption: String, onClick: () -> Unit, compact: Boolean = false) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        val d = if (compact) 44.dp else 52.dp
         Box(
             Modifier
-                .size(52.dp)
-                .clip(RoundedCornerShape(26.dp))
+                .size(d)
+                .clip(RoundedCornerShape(d / 2))
                 .background(Tc.Surface2)
-                .border(1.dp, Tc.Line, RoundedCornerShape(26.dp))
+                .border(1.dp, Tc.Line, RoundedCornerShape(d / 2))
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) { Icon(icon, caption, tint = Tc.Ink) }
-        Text(
-            caption.uppercase(),
-            modifier = Modifier.padding(top = 4.dp),
-            fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp, color = Tc.Muted,
-        )
+        if (!compact) {
+            Text(
+                caption.uppercase(),
+                modifier = Modifier.padding(top = 4.dp),
+                fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp, color = Tc.Muted,
+            )
+        }
     }
 }
 

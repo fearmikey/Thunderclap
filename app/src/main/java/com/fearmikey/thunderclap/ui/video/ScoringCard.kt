@@ -8,30 +8,41 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
@@ -41,9 +52,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fearmikey.thunderclap.R
@@ -56,6 +69,7 @@ import com.fearmikey.thunderclap.core.ShotString
 import com.fearmikey.thunderclap.core.TimeFormat
 import com.fearmikey.thunderclap.ui.theme.Digits
 import com.fearmikey.thunderclap.ui.theme.Tc
+import kotlinx.coroutines.delay
 
 /**
  * SCORING card on the analysis screen: power factor, hit counters, optional official time and the
@@ -69,9 +83,11 @@ internal fun ScoringCard(
     fieldKey: Any?,
     onPowerFactor: (PowerFactor) -> Unit,
     onHit: (HitZone, Int) -> Unit,
+    onSetHits: (HitZone, Int) -> Unit,
     onOfficialTime: (Long?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var editZone by rememberSaveable { mutableStateOf<HitZone?>(null) }
     TcCard(modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -81,7 +97,7 @@ internal fun ScoringCard(
             val zones = HitZone.entries
             zones.chunked(3).forEach { row ->
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { z -> HitCounter(z, score.hits.count(z), onHit, Modifier.weight(1f)) }
+                    row.forEach { z -> HitCounter(z, score.hits.count(z), onHit, { editZone = z }, Modifier.weight(1f)) }
                 }
             }
             OfficialTimeField(score.officialTimeMs, string.totalMs, fieldKey, onOfficialTime)
@@ -96,6 +112,40 @@ internal fun ScoringCard(
             ScoreSummary(score, string)
         }
     }
+    editZone?.let { z ->
+        HitCountDialog(zoneName(z), score.hits.count(z), onSave = { onSetHits(z, it); editZone = null }, onDismiss = { editZone = null })
+    }
+}
+
+/** Long press on a hit zone: type the count (16 A's shouldn't take 16 taps). */
+@Composable
+private fun HitCountDialog(title: String, current: Int, onSave: (Int) -> Unit, onDismiss: () -> Unit) {
+    // The current count starts selected, so typing replaces it.
+    var field by remember { mutableStateOf(TextFieldValue(current.toString(), TextRange(0, current.toString().length))) }
+    val text = field.text
+    val parsed = text.trim().toIntOrNull()?.takeIf { it in 0..999 }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Tc.Surface1,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = field, onValueChange = { v -> field = v.copy(text = v.text.filter(Char::isDigit).take(3)) },
+                label = { Text(stringResource(R.string.video_set_hits_label)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { parsed?.let(onSave) }),
+                textStyle = Digits.style(22),
+                modifier = Modifier.focusRequester(focus),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { parsed?.let(onSave) }, enabled = parsed != null) { Text(stringResource(R.string.action_save), color = Tc.Live) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel), color = Tc.Ink) } },
+    )
 }
 
 @Composable
@@ -146,10 +196,10 @@ private fun zoneName(z: HitZone): String = stringResource(
     },
 )
 
-/** Tap = +1, long press or the minus strip = -1. */
+/** Tap = +1, the minus strip = -1, long press = type the count. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HitCounter(zone: HitZone, count: Int, onHit: (HitZone, Int) -> Unit, modifier: Modifier = Modifier) {
+private fun HitCounter(zone: HitZone, count: Int, onHit: (HitZone, Int) -> Unit, onEdit: () -> Unit, modifier: Modifier = Modifier) {
     val color = zoneColor(zone)
     val name = zoneName(zone)
     val shape = RoundedCornerShape(12.dp)
@@ -167,7 +217,7 @@ private fun HitCounter(zone: HitZone, count: Int, onHit: (HitZone, Int) -> Unit,
                 .weight(1f)
                 .fillMaxHeight()
                 .semantics { contentDescription = addDesc; stateDescription = count.toString() }
-                .combinedClickable(onLongClick = { onHit(zone, -1) }) { onHit(zone, 1) }
+                .combinedClickable(onLongClick = onEdit) { onHit(zone, 1) }
                 .padding(start = 10.dp, top = 6.dp, bottom = 6.dp),
             verticalArrangement = Arrangement.Center,
         ) {
@@ -188,24 +238,46 @@ private fun HitCounter(zone: HitZone, count: Int, onHit: (HitZone, Int) -> Unit,
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun OfficialTimeField(officialMs: Long?, videoMs: Long?, key: Any?, onCommit: (Long?) -> Unit) {
     var text by rememberSaveable(key) { mutableStateOf(officialMs?.let { TimeFormat.seconds(it) } ?: "") }
     val parsed = OfficialTime.parse(text)
     val invalid = text.isNotBlank() && parsed == null
     val focus = LocalFocusManager.current
+    var focused by remember { mutableStateOf(false) }
+    val bring = remember { BringIntoViewRequester() }
     fun commit() {
         if (text.isBlank()) { if (officialMs != null) onCommit(null) }
         else if (parsed != null && parsed != officialMs) onCommit(parsed)
+    }
+    // Closing the keyboard with Back (or the gesture) leaves the field focused: that must apply the
+    // time too, or the hit factor silently keeps the video time.
+    val imeVisible = WindowInsets.isImeVisible
+    var imeWasVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(imeVisible, focused) {
+        if (focused && imeVisible) {
+            imeWasVisible = true
+            // Keep the field above the keyboard (the screen resizes once the keyboard is up).
+            delay(250)
+            bring.bringIntoView()
+        } else if (focused && imeWasVisible) {
+            imeWasVisible = false
+            focus.clearFocus()
+        } else if (!focused) {
+            imeWasVisible = false
+        }
     }
     OutlinedTextField(
         value = text,
         onValueChange = {
             text = it
-            // Clearing returns to the video time right away; a typed time applies on Done / leaving the field.
+            // Clearing returns to the video time right away; a typed time applies on Done, on closing
+            // the keyboard or on leaving the field.
             if (it.isBlank() && officialMs != null) onCommit(null)
         },
-        modifier = Modifier.fillMaxWidth().padding(top = 12.dp).onFocusChanged { if (!it.isFocused) commit() },
+        modifier = Modifier.fillMaxWidth().padding(top = 12.dp).bringIntoViewRequester(bring)
+            .onFocusChanged { if (focused && !it.isFocused) commit(); focused = it.isFocused },
         label = { Text(stringResource(R.string.video_official_time)) },
         placeholder = { Text(videoMs?.let { TimeFormat.seconds(it) } ?: "", style = Digits.style(20), color = Tc.Dim) },
         supportingText = { Text(stringResource(R.string.video_official_hint)) },
@@ -213,7 +285,7 @@ private fun OfficialTimeField(officialMs: Long?, videoMs: Long?, key: Any?, onCo
         singleLine = true,
         textStyle = Digits.style(20),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { commit(); focus.clearFocus() }),
+        keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
         colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Tc.Live, focusedLabelColor = Tc.Live, cursorColor = Tc.Live),
     )
 }
