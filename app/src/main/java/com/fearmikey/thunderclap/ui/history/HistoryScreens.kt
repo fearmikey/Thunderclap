@@ -66,6 +66,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -74,6 +75,7 @@ import com.fearmikey.thunderclap.core.FireMode
 import com.fearmikey.thunderclap.core.ShotString
 import com.fearmikey.thunderclap.core.TimeFormat
 import com.fearmikey.thunderclap.data.Session
+import com.fearmikey.thunderclap.data.SessionCsv
 import com.fearmikey.thunderclap.timer.TimerViewModel
 import com.fearmikey.thunderclap.ui.components.RowDivider
 import com.fearmikey.thunderclap.ui.components.SecondaryButton
@@ -114,7 +116,14 @@ fun sessionWhen(epochMs: Long): String {
 
 @Composable
 private fun modeLabel(s: Session): String =
-    stringResource(if (s.fireMode == FireMode.LIVE) R.string.mode_label_live else R.string.mode_label_dry)
+    if (s.fireMode == FireMode.LIVE) stringResource(R.string.mode_label_live, presetLabel(s.preset))
+    else stringResource(R.string.mode_label_dry)
+
+/** "3 strings" live, "16 reps" dry fire. */
+@Composable
+private fun countLabel(s: Session): String = pluralStringResource(
+    if (s.fireMode == FireMode.LIVE) R.plurals.strings_count else R.plurals.reps_count, s.strings.size, s.strings.size,
+)
 
 /** History list: one card per session, newest first. Long-press deletes. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -139,8 +148,8 @@ fun HistoryScreen(vm: TimerViewModel, onBack: () -> Unit, onOpen: (String) -> Un
                         Column(Modifier.weight(1f)) {
                             Text(s.drillName, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Tc.Ink, maxLines = 1)
                             Text(
-                                stringResource(R.string.history_row_meta, sessionWhen(s.startedAtEpochMs), pluralStringResource(R.plurals.strings_count, s.strings.size, s.strings.size)),
-                                fontSize = 13.sp, color = Tc.Muted, maxLines = 1,
+                                stringResource(R.string.history_row_meta, sessionWhen(s.startedAtEpochMs), modeLabel(s), countLabel(s)),
+                                fontSize = 13.sp, color = Tc.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
                         s.bestTotalMs?.let {
@@ -185,11 +194,10 @@ fun ReviewScreen(vm: TimerViewModel, sessionId: String, onBack: () -> Unit, onAn
             Toast.makeText(context, resources.getString(if (ok) R.string.export_done else R.string.export_failed), Toast.LENGTH_SHORT).show()
         }
     }
-    val meta = stringResource(
-        R.string.review_meta, sessionWhen(session.startedAtEpochMs), presetLabel(session.preset), modeLabel(session),
-        pluralStringResource(R.plurals.strings_count, session.strings.size, session.strings.size),
-    )
+    val meta = stringResource(R.string.review_meta, sessionWhen(session.startedAtEpochMs), modeLabel(session), countLabel(session))
     val shareText = shareText(session)
+    // Par-only dry fire has no shot times: no timeline to edit, nothing to tap.
+    val hasShots = session.strings.any { it.shotsMs.isNotEmpty() }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         TopBar(session.drillName, onBack, subtitle = meta) {
@@ -199,7 +207,7 @@ fun ReviewScreen(vm: TimerViewModel, sessionId: String, onBack: () -> Unit, onAn
             }) { Icon(Icons.Rounded.IosShare, stringResource(R.string.cd_share), tint = Tc.Ink) }
         }
         LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp)) {
-            if (sel >= 0) {
+            if (sel >= 0 && (hasShots || session.fireMode == FireMode.LIVE)) {
                 val rec = session.strings[sel]
                 item(key = "tl-head") {
                     Row(Modifier.fillMaxWidth().padding(top = 12.dp, start = 4.dp), verticalAlignment = Alignment.Bottom) {
@@ -256,13 +264,18 @@ fun ReviewScreen(vm: TimerViewModel, sessionId: String, onBack: () -> Unit, onAn
                     Text(str.firstShotMs?.let(TimeFormat::seconds) ?: "", Modifier.width(62.dp), style = Digits.style(17, FontWeight.Medium), color = Tc.Muted, textAlign = TextAlign.End)
                     Text(str.bestSplitMs?.let(TimeFormat::seconds) ?: "", Modifier.width(62.dp), style = Digits.style(17, FontWeight.Medium), color = Tc.Muted, textAlign = TextAlign.End)
                     Box(Modifier.width(70.dp), contentAlignment = Alignment.CenterEnd) {
-                        str.parDeltaMs?.let { d ->
-                            val good = d <= 0
+                        val delta = str.parDeltaMs
+                        val par = str.parTimesMs.lastOrNull()
+                        if (delta != null) {
+                            val good = delta <= 0
                             Text(
-                                TimeFormat.signedSeconds(d),
+                                TimeFormat.signedSeconds(delta),
                                 Modifier.clip(RoundedCornerShape(8.dp)).background(if (good) TcTint.Good else TcTint.Bad).padding(horizontal = 8.dp, vertical = 3.dp),
                                 style = Digits.style(15, FontWeight.Bold), color = if (good) Tc.Good else Tc.Bad,
                             )
+                        } else if (par != null) {
+                            // No shot to compare: show the par the string ran with.
+                            Text(TimeFormat.seconds(par), style = Digits.style(17, FontWeight.Medium), color = Tc.Muted, textAlign = TextAlign.End)
                         }
                     }
                 }
@@ -274,7 +287,7 @@ fun ReviewScreen(vm: TimerViewModel, sessionId: String, onBack: () -> Unit, onAn
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            val fileName = stringResource(R.string.csv_file_name, session.drillName.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-') + "-" + sessionId)
+            val fileName = SessionCsv.fileName(session, ZoneId.systemDefault())
             SecondaryButton(stringResource(R.string.export_csv), { export.launch(fileName) }, Modifier.weight(1f), icon = Icons.Rounded.TableView)
             SecondaryButton(
                 stringResource(R.string.analyze_video),

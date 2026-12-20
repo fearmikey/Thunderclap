@@ -54,24 +54,54 @@ Approved by the owner (Dec 19, 2026), mockups `docs/design/guided/` (Guided.html
   straight to GO ("Change setup" walks the steps again, "Edit" jumps to DRILL). Dry fire still opens on SAFETY first
   while the checklist setting is on. System back walks back a step; leaving the first step returns Home.
 - **HEAR** (g2): live meter, 3 pips filled by the first 3 hits at full sensitivity, sensitivity from the quietest
-  (`DetectionConfig.sensitivityForPeak`, same as the calibration dialog), Outdoor/Indoor sets the live preset, Skip.
+  (`DetectionConfig.sensitivityForPeak`, same as the calibration dialog), Outdoor/Indoor sets the live preset.
+  Until 3 shots are heard the bottom bar is plain status text ("WAITING FOR 3 SHOTS", not a button) next to
+  "Do this later", which keeps the preset's sensitivity, marks nothing calibrated and shows HEAR with a dash (not a
+  check) in the stepper; GO then offers Calibrate on the Detection row.
   The microphone permission is asked here with the rationale; without it the card explains that live fire would
-  only beep and Skip continues.
+  only beep and Do this later continues.
 - **MODE** (g6): click detection (test meter; the sensitivity comes from the quietest test click within 12 dB of the
   loudest, `ClickTest`, so echoes can't push it to 10) or par beeps only (`Drill.clickDetection = false`), auto-repeat
   and rest. The choice is written to the drill and carried to a drill picked on the next step.
-- **DRILL** (g3): every drill as a card (name, last par, description for unchanged presets or the generated summary,
-  tags), the selected one scrolled into view; "Build your own drill" opens the drill editor.
-- **GO** (g4): drill, par, start beep (with Test), detection (preset + calibrated or plain sensitivity), dry reps; a
-  big round START (160 dp on short screens). START replaces the back stack with Home + Timer.
+- **DRILL** (g3): every drill as a card (name, a par button that opens the quick par editor, description for
+  built-in drills whose name and shot count are unchanged or the generated summary, tags), the selected one scrolled
+  into view; "Edit <drill>" opens the editor on the selected drill, "Build your own drill" on a new one.
+- **Drill editor**: chips (New first) only show a drill; nothing changes until Save, which stores it and makes it
+  the active drill. Back with unsaved changes asks "Discard changes?". Built-in drills are edited in place, can't be
+  deleted and offer Reset to default (`DrillInfo.isModified/resetToDefault`); new drills are "My drill N" counting
+  only the user's own drills. Par dialogs ignore taps outside (they used to drop a typed value).
+- **GO** (g4): drill, par (the row opens the quick par editor: the drill's last par, or No par), start beep (Test
+  shows "Playing" while it sounds), detection (preset + calibrated or plain sensitivity; Calibrate jumps to HEAR
+  while live fire isn't calibrated), dry reps; a warning when the phone's media volume is low or off (the beep uses
+  the media stream; polled once a second); a big round START (160 dp on short screens). START replaces the back
+  stack with Home + Timer, and the timer shows STAND BY at once (no READY flash).
 - **After a string** (g7): "What next?" 2x2 (Run it again, See splits = review, Change drill = DRILL then GO, End
   session) and, when the latest string beats every earlier string of the session and the drill's par, "Best of today"
   with a par suggestion rounded down to 0.05 s (`ParSuggest`; Set changes the drill's last par).
-- **Leaving**: back from the timer returns Home (asking first while a string runs). Live fire keeps the session, so
-  Quick start continues it; End session starts a new one. Ending or leaving a dry session shows the "dry fire is over"
-  confirmation per the setting: Say it ("Say it out loud before you reload.", OK), Tap it (a "Dry fire is over" button;
-  Back and tapping outside don't dismiss it), or Off.
-- **Settings**: Beep & detection > Dry fire (safety checklist on/off, default on; dry fire is over: Say it / Tap it / Off,
+- **Leaving**: back (system or the top bar arrow) from the timer returns Home (asking first while a string runs).
+  Live fire keeps the session, so Quick start continues it; End session starts a new one. Ending or leaving a dry
+  session shows the "dry fire is over" confirmation per the setting: Say it ("Say it out loud before you reload.",
+  OK), Tap it (a "Dry fire is over" button; Back and tapping outside don't dismiss it), or Off.
+- **Timer screen**: portrait only (big digits and splits need the height, and a phone on
+  a belt shouldn't relayout mid-string). Between strings the top bar has back, the drill pill (tap = change drill)
+  and History, and a Par chip opens the quick par editor.
+- **Nothing heard** (`TimerConfig.noShotHintMs/noShotEndMs`): after 5 s without a shot or click a "Not hearing your
+  shots?" card with Adjust sensitivity (opens Beep & detection) replaces the stop text; the string ends by itself at
+  15 s (or 3 s after the last par beep if later), never auto-repeats, and is saved as a no-shot string with the same
+  card on the result. Dry auto reps pause instead of cycling.
+- **Saved strings**: every string that reached the start beep is saved, including live STOP with no shots, so
+  History matches what happened. Only a string interrupted before any shot by Pause, End, Next rep or leaving is
+  dropped.
+- **Dry fire Pause**: one paused state in both modes: PAUSED in the header and the ring, What next? (Resume, See
+  splits, Change drill, End session) when there are reps, and RESUME + END at the bottom. Auto reps show WAIT FOR THE
+  BEEP in the delay and REST · NEXT REP IN n between reps.
+- **App leaves the screen** (Home, another app, screen off; not rotation): a running live string stops (shots kept)
+  and dry auto reps pause, with a note on return. Chosen over a foreground service: a shot timer that keeps beeping
+  and listening unseen is the less safe default, Android gives background apps a silent microphone without a
+  microphone foreground service (two more permissions and a permanent notification), and the screen is kept on
+  while a string runs, so it only stops when you leave on purpose.
+- **Settings**: Beep & detection > Dry fire (safety checklist on/off, default on, turning it off asks first; dry fire
+  is over: Say it / Tap it / Off,
   default Say it; installs with the old reminder switch off migrate to Off) and
   Setup > Show setup steps again (clears both modes' done flags).
 

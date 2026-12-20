@@ -2,6 +2,7 @@ package com.fearmikey.thunderclap.timer
 
 import android.app.Application
 import android.content.Context
+import android.media.AudioManager
 import android.net.Uri
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
@@ -15,6 +16,7 @@ import com.fearmikey.thunderclap.core.Drill
 import com.fearmikey.thunderclap.core.DrillPresets
 import com.fearmikey.thunderclap.core.FireMode
 import com.fearmikey.thunderclap.core.withLastPar
+import com.fearmikey.thunderclap.core.withQuickPar
 import com.fearmikey.thunderclap.data.AppSettings
 import com.fearmikey.thunderclap.data.BeepSettings
 import com.fearmikey.thunderclap.data.DrillStore
@@ -68,7 +70,18 @@ class TimerViewModel(app: Application) : AndroidViewModel(app) {
 
     private var runSession: Session? = null
     private var forceNewSession = false
-    private var runListens = true
+
+    private val _paused = MutableStateFlow(false)
+    /** Dry fire: the session is paused (Pause, nothing heard with auto-repeat on, or the app left the screen). */
+    val paused: StateFlow<Boolean> = _paused.asStateFlow()
+
+    private val _leftScreen = MutableStateFlow(false)
+    /** The run was stopped because the app left the screen; the timer screen says so until the next start. */
+    val stoppedWhenLeft: StateFlow<Boolean> = _leftScreen.asStateFlow()
+
+    private val _testBeepPlaying = MutableStateFlow(false)
+    /** True while Test beep plays, so the button can show it. */
+    val testBeepPlaying: StateFlow<Boolean> = _testBeepPlaying.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -105,7 +118,8 @@ class TimerViewModel(app: Application) : AndroidViewModel(app) {
             fireMode = d.fireMode, preset = s.preset(d.fireMode),
         )
         runSession = session
-        runListens = d.listens
+        _paused.value = false
+        _leftScreen.value = false
         if (!continuing) setCurrentSession(null)
         engine.start(
             RunParams(
@@ -115,13 +129,35 @@ class TimerViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    fun stop() = engine.stop()
-    fun nextRep() { if (engine.isRunning) engine.nextRep() else start() }
+    /** Live STOP: ends the string; a string with no shots is kept too, so History matches what happened. */
+    fun stop() = engine.stop(keepEmpty = true)
+
+    /** Stop before leaving the screen: shots heard so far are kept, an empty string is dropped. */
+    fun stopForLeaving() = engine.stop(keepEmpty = false)
+
+    fun nextRep() { _paused.value = false; _leftScreen.value = false; if (engine.isRunning) engine.nextRep() else start() }
+
+    /** Dry fire PAUSE: stops the rep in progress (dropped if nothing was heard yet) and waits for Resume or End. */
+    fun pause() {
+        engine.stop(keepEmpty = false)
+        _paused.value = true
+    }
 
     /** End (dry fire): stop; the reps stay on screen and the next Start begins a new session. */
     fun endSession() {
-        engine.stop()
+        engine.stop(keepEmpty = false)
         forceNewSession = true
+        _paused.value = false
+    }
+
+    /**
+     * The app left the screen (Home, another app, screen off) while a string or auto reps ran: stop rather
+     * than keep beeping and listening unseen (Android also hands background apps a silent microphone).
+     */
+    fun onLeftScreen() {
+        if (!engine.isRunning) return
+        if (drill.value.fireMode == FireMode.DRY) pause() else stopForLeaving()
+        _leftScreen.value = true
     }
 
     /** Reset: clear the shown result; the next Start begins a new session. */
@@ -139,8 +175,10 @@ class TimerViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun onFinished(f: FinishedString) {
         val base = runSession ?: return
-        // A listening string stopped before any shot (Stop/Pause/End) is not worth keeping.
-        if (f.shotsMs.isEmpty() && runListens) return
+        // Pause/End/leaving before any shot: the interrupted string is not worth keeping.
+        if (f.discard) return
+        // Nothing heard with auto reps on: the reps stop and wait, so a deaf mic doesn't fill History.
+        if (f.heardNothing && drill.value.autoRepeat && drill.value.fireMode == FireMode.DRY) _paused.value = true
         val latest = sessionStore.get(base.id) ?: base
         val rec = StringRecord(
             atEpochMs = System.currentTimeMillis(),
@@ -185,6 +223,13 @@ class TimerViewModel(app: Application) : AndroidViewModel(app) {
     /** "Try par 1.90?" -> Set: the drill's last par becomes [ms]. */
     fun setLastPar(ms: Long) = updateDrill { it.withLastPar(ms) }
 
+    /** Quick par editor (GO, drill cards, timer screen): [ms] replaces the drill's last par, null removes it. */
+    fun setPar(drillId: String, ms: Long?) {
+        val d = drillStore.get(drillId) ?: return
+        val next = d.withQuickPar(ms)
+        if (next != d) drillStore.save(next)
+    }
+
     fun deleteDrill(id: String) {
         drillStore.delete(id)
         if (settings.value.lastDrillId == id) settingsStore.update { it.withLastDrill(drills.value.first().id) }
@@ -228,6 +273,7 @@ class TimerViewModel(app: Application) : AndroidViewModel(app) {
     fun testBeep() {
         if (testBeepBusy || engine.isRunning) return
         testBeepBusy = true
+        _testBeepPlaying.value = true
         val beep = settings.value.beep
         viewModelScope.launch(Dispatchers.Default) {
             val p = BeepPlayer(beep)
@@ -235,9 +281,17 @@ class TimerViewModel(app: Application) : AndroidViewModel(app) {
                 p.play()
                 delay(beep.durationMs + 300L)
                 p.close()
-            }
+            } else delay(600)
+            _testBeepPlaying.value = false
             testBeepBusy = false
         }
+    }
+
+    /** The phone's media volume (the beep plays on the media stream), 0..1. */
+    fun mediaVolume(): Float {
+        val am = getApplication<Application>().getSystemService(AudioManager::class.java) ?: return 1f
+        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        return if (max <= 0) 1f else am.getStreamVolume(AudioManager.STREAM_MUSIC) / max.toFloat()
     }
 
     // ---- history ----

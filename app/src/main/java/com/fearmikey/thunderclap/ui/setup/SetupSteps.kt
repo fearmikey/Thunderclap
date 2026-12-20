@@ -22,8 +22,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Hearing
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
@@ -65,6 +67,7 @@ import com.fearmikey.thunderclap.core.FireMode
 import com.fearmikey.thunderclap.core.StartMode
 import com.fearmikey.thunderclap.core.TimeFormat
 import com.fearmikey.thunderclap.core.TimerConfig
+import com.fearmikey.thunderclap.core.VolumeCheck
 import com.fearmikey.thunderclap.data.AppSettings
 import com.fearmikey.thunderclap.ui.components.MeterBars
 import com.fearmikey.thunderclap.ui.components.Pill
@@ -155,6 +158,13 @@ fun HearStep(
             )
             if (meter.failed && listening) {
                 Text(stringResource(R.string.mic_failed_meter), fontSize = 13.sp, color = Tc.Bad, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+            }
+            if (calSens == null) {
+                Text(
+                    stringResource(R.string.hear_later_note, presetLabel(settings.livePreset), settings.liveDetection.sensitivity),
+                    fontSize = 13.sp, lineHeight = 18.sp, color = Tc.Muted, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
             }
             if (calSens != null) {
                 Text(
@@ -256,14 +266,29 @@ fun DrillStep(
     drills: List<Drill>,
     selectedId: String,
     onSelect: (String) -> Unit,
+    onEditPar: (String) -> Unit,
+    onEditDrill: () -> Unit,
     onBuildOwn: () -> Unit,
 ) = StepColumn {
     StepHeading(stringResource(R.string.drill_step_title), stringResource(R.string.drill_step_sub))
     Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        drills.forEach { d -> DrillChoice(d, d.id == selectedId, mode) { onSelect(d.id) } }
+        drills.forEach { d -> DrillChoice(d, d.id == selectedId, mode, onClick = { onSelect(d.id) }, onEditPar = { onSelect(d.id); onEditPar(d.id) }) }
+    }
+    val selected = drills.firstOrNull { it.id == selectedId }
+    if (selected != null) {
+        Row(
+            Modifier.fillMaxWidth().padding(top = 6.dp).clickable(role = Role.Button, onClick = onEditDrill).padding(horizontal = 4.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Edit, null, tint = accentOf(mode))
+            Text(
+                stringResource(R.string.drill_edit_selected, selected.name), fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                color = accentOf(mode), modifier = Modifier.padding(start = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onBuildOwn).padding(horizontal = 4.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onBuildOwn).padding(horizontal = 4.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Rounded.Add, null, tint = accentOf(mode))
@@ -284,7 +309,7 @@ fun drillDescription(d: Drill): String = when (DrillInfo.preset(d)?.id) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DrillChoice(d: Drill, selected: Boolean, mode: FireMode, onClick: () -> Unit) {
+private fun DrillChoice(d: Drill, selected: Boolean, mode: FireMode, onClick: () -> Unit, onEditPar: () -> Unit) {
     val accent = accentOf(mode)
     val shape = RoundedCornerShape(16.dp)
     // The mode's last drill may sit below the fold (dry fire defaults to the last preset): show it on entry.
@@ -299,11 +324,21 @@ private fun DrillChoice(d: Drill, selected: Boolean, mode: FireMode, onClick: ()
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(d.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Tc.Ink, modifier = Modifier.weight(1f))
+            // The par is its own button: tap it to change the goal right here.
             val par = d.parTimesMs.lastOrNull()
-            Text(
-                par?.let(TimeFormat::seconds) ?: stringResource(R.string.drill_no_par_value),
-                style = Digits.style(20), color = if (par != null) Tc.Good else Tc.Muted,
-            )
+            Row(
+                Modifier.clip(RoundedCornerShape(10.dp)).background(Tc.Surface2).border(1.dp, Tc.Line, RoundedCornerShape(10.dp))
+                    .clickable(role = Role.Button, onClickLabel = stringResource(R.string.cd_edit_par), onClick = onEditPar)
+                    .padding(start = 10.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    par?.let(TimeFormat::seconds) ?: stringResource(R.string.drill_no_par_value),
+                    style = Digits.style(20), color = if (par != null) Tc.Good else Tc.Muted,
+                )
+                Icon(Icons.Rounded.Edit, null, Modifier.size(16.dp), tint = Tc.Muted)
+            }
         }
         Text(drillDescription(d), fontSize = 13.sp, lineHeight = 17.sp, color = Tc.Muted, modifier = Modifier.padding(top = 3.dp))
         val tags = buildList {
@@ -340,7 +375,11 @@ fun GoStep(
     drill: Drill,
     settings: AppSettings,
     showTip: Boolean,
+    testPlaying: Boolean,
+    mediaVolume: Float,
     onEditDrill: () -> Unit,
+    onEditPar: () -> Unit,
+    onCalibrate: () -> Unit,
     onTestBeep: () -> Unit,
     onStart: () -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -357,10 +396,12 @@ fun GoStep(
         ) {
             ReadyRow(stringResource(R.string.go_row_drill), drill.name, first = true, link = stringResource(R.string.go_edit), linkColor = accent, onLink = onEditDrill)
             val par = drill.parTimesMs
+            // Par is one tap away, like the par button on a hardware timer: the whole row opens the editor.
             ReadyRow(
                 stringResource(R.string.go_row_par),
                 if (par.isEmpty()) stringResource(R.string.go_par_none) else stringResource(R.string.go_par_value, par.joinToString(" / ") { TimeFormat.seconds(it) }),
                 big = par.isNotEmpty(),
+                link = stringResource(R.string.go_change), linkColor = accent, onLink = onEditPar, rowClick = true,
             )
             val start = when (drill.startMode) {
                 StartMode.INSTANT -> stringResource(R.string.drill_start_instant)
@@ -369,16 +410,23 @@ fun GoStep(
             }
             ReadyRow(
                 stringResource(R.string.go_row_beep), stringResource(R.string.go_beep_value, start, (settings.beep.volume * 100).roundToInt()),
-                link = stringResource(R.string.go_test), linkColor = accent, onLink = onTestBeep,
+                link = stringResource(if (testPlaying) R.string.go_test_playing else R.string.go_test), linkColor = if (testPlaying) Tc.Good else accent,
+                linkIcon = if (testPlaying) Icons.AutoMirrored.Rounded.VolumeUp else null, onLink = onTestBeep,
             )
             val det = settings.detection(mode)
             val label = if (mode == FireMode.LIVE) presetLabel(settings.preset(mode)) else stringResource(R.string.go_click_detection)
+            val calibrate = mode == FireMode.LIVE && !settings.calibrated(mode)
             val detection = when {
                 mode == FireMode.DRY && !drill.clickDetection -> stringResource(R.string.go_par_only)
                 settings.calibrated(mode) -> stringResource(R.string.go_calibrated, label, det.sensitivity)
+                // Next to the Calibrate link the long form gets cut off on narrow phones.
+                calibrate -> stringResource(R.string.go_sensitivity_short, label, det.sensitivity)
                 else -> stringResource(R.string.go_sensitivity, label, det.sensitivity)
             }
-            ReadyRow(stringResource(R.string.go_row_detection), detection)
+            ReadyRow(
+                stringResource(R.string.go_row_detection), detection,
+                link = if (calibrate) stringResource(R.string.go_calibrate) else null, linkColor = accent, onLink = onCalibrate,
+            )
             if (mode == FireMode.DRY) {
                 ReadyRow(
                     stringResource(R.string.go_row_reps),
@@ -386,6 +434,7 @@ fun GoStep(
                 )
             }
         }
+        VolumeWarning(VolumeCheck.level(mediaVolume), (mediaVolume * 100).roundToInt(), Modifier.padding(top = 10.dp))
         BigStart(
             mode, stringResource(R.string.action_start), onStart,
             Modifier.align(Alignment.CenterHorizontally).padding(top = if (short) 26.dp else 34.dp),
@@ -424,10 +473,15 @@ private fun ReadyRow(
     big: Boolean = false,
     link: String? = null,
     linkColor: androidx.compose.ui.graphics.Color = Tc.Live,
+    linkIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     onLink: () -> Unit = {},
+    rowClick: Boolean = false,
 ) {
     if (!first) Box(Modifier.fillMaxWidth().height(1.dp).background(Tc.Line))
-    Row(Modifier.fillMaxWidth().padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().then(if (rowClick) Modifier.clickable(role = Role.Button, onClick = onLink) else Modifier).padding(vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(label, fontSize = 15.sp, color = Tc.Muted, maxLines = 1)
         Text(
             value, color = Tc.Ink, maxLines = 1, textAlign = TextAlign.End, overflow = TextOverflow.Ellipsis,
@@ -435,10 +489,13 @@ private fun ReadyRow(
             modifier = Modifier.weight(1f).padding(start = 12.dp),
         )
         if (link != null) {
-            Text(
-                link, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = linkColor,
-                modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button, onClick = onLink).padding(start = 8.dp, top = 4.dp, bottom = 4.dp, end = 2.dp),
-            )
+            Row(
+                Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button, onClick = onLink).padding(start = 8.dp, top = 4.dp, bottom = 4.dp, end = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (linkIcon != null) Icon(linkIcon, null, Modifier.size(16.dp).padding(end = 2.dp), tint = linkColor)
+                Text(link, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = linkColor)
+            }
         }
     }
 }

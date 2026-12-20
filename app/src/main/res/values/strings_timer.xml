@@ -55,12 +55,25 @@
     <string name="threshold">THRESHOLD</string>
     <string name="preset_mode_pill">%1$s %2$s</string>
     <plurals name="stops_after_shots_or_silence">
-        <item quantity="one">Stops automatically after %1$d shot or %2$d s of silence</item>
-        <item quantity="other">Stops automatically after %1$d shots or %2$d s of silence</item>
+        <item quantity="one">Stops after %1$d shot, or %2$d s after your last shot</item>
+        <item quantity="other">Stops after %1$d shots, or %2$d s after your last shot</item>
     </plurals>
-    <string name="stops_after_silence">Stops automatically after %1$d s of silence</string>
+    <string name="stops_after_silence">Stops %1$d s after your last shot</string>
     <string name="stops_after_par">Stops after the last par beep</string>
     <string name="mic_failed">The microphone could not be opened</string>
+
+    <!-- Nothing heard -->
+    <string name="hint_title">Not hearing your shots?</string>
+    <string name="hint_body">Fire and watch the input level. If the bars stay low, raise the sensitivity or calibrate. The string ends by itself at %1$d s.</string>
+    <string name="hint_title_click">Not hearing the click?</string>
+    <string name="hint_body_click">Dry-fire within arm\'s reach of the phone. If it still hears nothing, raise the click sensitivity. The rep ends by itself at %1$d s and auto reps pause.</string>
+    <string name="hint_none_title">No shots heard</string>
+    <string name="hint_none_body">Keep the phone within a few feet and the mic uncovered, then raise the sensitivity or calibrate.</string>
+    <string name="hint_none_title_click">No click heard</string>
+    <string name="hint_none_body_click">Auto reps are paused. Move the phone within arm\'s reach or raise the click sensitivity.</string>
+    <string name="hint_adjust">Adjust sensitivity</string>
+    <string name="left_screen_stopped">The string stopped when Thunderclap left the screen. Shots heard before that are kept.</string>
+    <string name="left_screen_paused">Paused when Thunderclap left the screen. Tap Resume to carry on.</string>
 
     <!-- Dry fire (s3) -->
     <string name="rep_n">REP %1$d</string>
@@ -79,6 +92,10 @@
     <string name="action_pause">PAUSE</string>
     <string name="action_next_rep">NEXT REP</string>
     <string name="action_end">END</string>
+    <string name="action_resume">RESUME</string>
+    <string name="dry_paused">PAUSED</string>
+    <string name="dry_wait_beep">WAIT FOR THE BEEP</string>
+    <string name="dry_rest_in">REST · NEXT REP IN %1$d</string>
 
     <!-- Mic permission -->
     <string name="mic_rationale_title">Microphone</string>
@@ -111,6 +128,9 @@
     <string name="par_edit_title">Par %1$d</string>
     <string name="par_edit_hint">Seconds after the start beep</string>
     <string name="par_invalid">Enter a time between 0.10 and 300 s</string>
+    <string name="par_quick_title">Par · %1$s</string>
+    <string name="par_quick_none">No par</string>
+    <string name="cd_edit_par">Change par</string>
     <string name="section_string">STRING</string>
     <string name="expected_shots">Expected shots</string>
     <string name="expected_shots_sub">Timer stops after the last shot</string>
@@ -126,6 +146,12 @@
     <string name="click_detection_sub">Off = par beeps only, no microphone</string>
     <string name="drill_delete">Delete drill</string>
     <string name="drill_delete_confirm">Delete \"%1$s\"?</string>
+    <string name="drill_builtin_note">Built-in drill: your changes are kept, and Reset to default brings the original back.</string>
+    <string name="drill_reset_default">Reset to default</string>
+    <string name="drill_discard_title">Discard changes?</string>
+    <string name="drill_discard_body">Your changes to \"%1$s\" aren\'t saved.</string>
+    <string name="drill_discard">Discard</string>
+    <string name="drill_keep_editing">Keep editing</string>
 
     <!-- Beep & detection (s5) -->
     <string name="settings_title">Beep &amp; detection</string>
@@ -139,6 +165,9 @@
     <string name="duration">Duration</string>
     <string name="ms_value">%1$d ms</string>
     <string name="test_beep">Test beep</string>
+    <string name="test_beep_playing">Playing…</string>
+    <string name="volume_low">Phone media volume is low (%1$d%%). The beep plays at media volume: turn it up so you hear it.</string>
+    <string name="volume_muted">Phone media volume is off, so the start beep is silent. Turn the volume up.</string>
     <string name="bt_delay">Bluetooth delay comp.</string>
     <string name="bt_delay_title">Bluetooth delay compensation</string>
     <string name="bt_delay_body">Used only when the microphone can\'t hear the start beep (for example a Bluetooth earpiece). Set it to your headset\'s audio delay.</string>
@@ -164,20 +193,28 @@
     <string name="calibrate_apply">Apply</string>
     <string name="calibrate_restart">Start over</string>
     <string name="debug_file_mic">Debug: use files/mic.pcm as the microphone</string>
+    <string name="checklist_off_title">Turn off the safety checklist?</string>
+    <string name="checklist_off_body">Dry fire will start without the three safety checks. You can turn them back on here.</string>
+    <string name="checklist_off_confirm">Turn off</string>
+    <string name="checklist_keep">Keep it on</string>
 
     <!-- History & review (s6) -->
     <string name="history_title">History</string>
     <string name="history_empty">No strings yet. Time a string and it shows up here.</string>
-    <string name="history_row_meta">%1$s · %2$s</string>
+    <string name="history_row_meta">%1$s · %2$s · %3$s</string>
     <plurals name="strings_count">
         <item quantity="one">%d string</item>
         <item quantity="other">%d strings</item>
     </plurals>
+    <plurals name="reps_count">
+        <item quantity="one">%d rep</item>
+        <item quantity="other">%d reps</item>
+    </plurals>
     <string name="history_best">Best %1$s</string>
     <string name="session_delete_confirm">Delete this session (%1$s)?</string>
-    <string name="mode_label_live">live</string>
-    <string name="mode_label_dry">dry fire</string>
-    <string name="review_meta">%1$s · %2$s %3$s · %4$s</string>
+    <string name="mode_label_live">%1$s live</string>
+    <string name="mode_label_dry">Dry fire</string>
+    <string name="review_meta">%1$s · %2$s · %3$s</string>
     <string name="review_string_timeline">STRING %1$d · TIMELINE</string>
     <string name="review_hint">Tap a marker to drop an echo or add a missed shot</string>
     <string name="section_session">SESSION</string>
@@ -192,7 +229,6 @@
     <string name="cd_delete_session">Delete session</string>
     <string name="export_done">CSV saved</string>
     <string name="export_failed">Could not save the CSV</string>
-    <string name="csv_file_name">thunderclap-%1$s.csv</string>
     <string name="share_text_header">%1$s, %2$s</string>
     <string name="share_text_string">String %1$d: %2$s s (%3$s)</string>
     <string name="today">Today</string>
