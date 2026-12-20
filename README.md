@@ -23,6 +23,10 @@ Status: in development (0.1.0).
 ./gradlew assembleDebug testDebugUnitTest
 ```
 
+Release builds are reproducible: `./gradlew assembleRelease` from a clean clone gives a byte-identical
+`app-release-unsigned.apk` (checked with two clean clones), which is how F-Droid verifies the signed APK on GitHub.
+Signed release APKs come from `scripts/build-release.sh <tag>`; see [docs/RELEASING.md](docs/RELEASING.md).
+
 ## License
 
 GPL-3.0-or-later. See [LICENSE](LICENSE).

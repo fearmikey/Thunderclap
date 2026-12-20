@@ -135,5 +135,14 @@
     "real_clip_report": "app/src/test/java/com/fearmikey/thunderclap/core/RealClipReport.kt: opt-in report on private real clips (THUNDERCLAP_REAL_CLIPS dir of mono f32 files); skipped otherwise",
     "unit_dry_over": "app/src/test/java/com/fearmikey/thunderclap/data/DryOverConfirmTest.kt (stored mode, migration from the old reminder switch, default)"
   },
+  "release": {
+    "app/build.gradle.kts": "release build type: R8 minify + shrinkResources, no signingConfig (app-release-unsigned.apk), ArtProfile tasks disabled, dependenciesInfo off (reproducible builds; verified byte-identical from two clean clones)",
+    "app/proguard-rules.pro": "No keep rules needed (R8 clean); documents why FileMicSource must not be kept",
+    "app/src/release/AndroidManifest.xml": "Release-only: removes ACCESS_NETWORK_STATE and WAKE_LOCK merged from Media3, so the release APK requests only RECORD_AUDIO",
+    "scripts/build-release.sh": "Signed release APK from a fresh clone of a tag (git clean + assembleRelease, v2/v3 signing with --alignment-preserved); checks tag == v<versionName>; output dist/<tag>/Thunderclap-X.Y.Z.apk; config ~/.config/thunderclap-release/release.env (never read it)",
+    "docs/RELEASING.md": "Release steps, reproducibility check, F-Droid prerequisites (repo public, eligible from 2027-03-19)",
+    "fdroid/com.fearmikey.thunderclap.yml": "Draft fdroiddata recipe (universal APK, Binaries = GitHub release APK, AutoUpdateMode Version, UpdateCheckMode Tags); commit and AllowedAPKSigningKeys are TODO placeholders",
+    "fastlane/metadata/android/en-US/": "title, short (<= 80 chars) and full description, changelogs/<versionCode>.txt, images/icon.png (512x512); phoneScreenshots still to do"
+  },
   "known_gaps_and_stubs": []
 }

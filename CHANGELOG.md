@@ -21,3 +21,8 @@ All notable changes to Thunderclap are documented here.
 - Dry-fire safety: the checklist at the start of every dry session and a "dry fire is over" confirmation when a dry session ends: a reminder to say it out loud (default), or a button you tap to confirm instead; the checklist and the confirmation can be turned off under Beep & detection > Dry fire, next to "Show setup steps again".
 - Sliders only react to sideways drags, so a vertical swipe that starts on one scrolls the screen.
 - Shot detection tuned for phone video audio (automatic gain and noise gate): high-frequency jumps instead of loudness, and the string ends at long pauses unless the next shot is as loud as the string.
+- Release readiness: reproducible release build (checked byte-identical from two clean clones), `docs/RELEASING.md`, a draft F-Droid recipe in `fdroid/`, store description and first changelog in fastlane.
+
+### Improved
+- The release APK requests only the microphone permission (Media3's network-state and wake-lock permissions are removed).
+- `scripts/build-release.sh` refuses a tag that doesn't match `versionName` and prints the unsigned APK's SHA-256.
