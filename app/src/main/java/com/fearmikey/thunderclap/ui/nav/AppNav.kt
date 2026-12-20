@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -64,29 +65,36 @@ sealed interface Dest {
     }
 }
 
-/** Hand-rolled back stack: only the top destination is composed; each keeps its saveable state. */
+/**
+ * Hand-rolled back stack: only the top destination is composed; each keeps its saveable state.
+ * Every push gets a fresh number in its state key ("7:setup:LIVE:HOME"), so a screen opened again never
+ * gets the state of an earlier visit back: removeState alone missed state that had already been saved when
+ * the app went to the background, which reopened Live fire setup mid-way in the old (dry) mode.
+ */
 @Composable
 fun AppNav(vm: TimerViewModel) {
-    var stack by rememberSaveable { mutableStateOf(listOf(Dest.Home.encode())) }
+    var stack by rememberSaveable { mutableStateOf(listOf("0:" + Dest.Home.encode())) }
+    var pushes by rememberSaveable { mutableIntStateOf(0) }
     val holder = rememberSaveableStateHolder()
-    fun push(d: Dest) { stack = stack + d.encode() }
+    fun entry(d: Dest): String { pushes++; return "$pushes:${d.encode()}" }
+    fun push(d: Dest) { stack = stack + entry(d) }
     fun pop() {
         if (stack.size > 1) {
-            holder.removeState("${stack.lastIndex}:${stack.last()}")
+            holder.removeState(stack.last())
             stack = stack.dropLast(1)
         }
     }
     /** Replaces everything above Home with [top] (or returns Home when null). */
     fun resetTo(top: Dest?) {
-        stack.forEachIndexed { i, e -> if (i > 0) holder.removeState("$i:$e") }
-        stack = listOfNotNull(Dest.Home.encode(), top?.encode())
+        stack.drop(1).forEach { holder.removeState(it) }
+        stack = listOfNotNull(stack.first(), top?.let(::entry))
     }
     BackHandler(enabled = stack.size > 1) { pop() }
 
     val top = stack.last()
-    holder.SaveableStateProvider("${stack.lastIndex}:$top") {
+    holder.SaveableStateProvider(top) {
         Box(Modifier.fillMaxSize()) {
-            when (val d = Dest.decode(top)) {
+            when (val d = Dest.decode(top.substringAfter(':'))) {
                 Dest.Home -> HomeScreen(
                     vm,
                     onMode = { push(Dest.Setup(it, SetupEntry.HOME)) },

@@ -42,6 +42,12 @@ data class Drill(
 
     /** Whether the microphone is used at all for this drill. */
     val listens: Boolean get() = fireMode == FireMode.LIVE || clickDetection
+
+    /**
+     * Par-only dry fire without a par: nothing would ever end a rep (no click to hear, no par beep), so the
+     * timer asks for a par before it starts.
+     */
+    val needsPar: Boolean get() = !listens && parTimesMs.isEmpty()
 }
 
 /** Common drills, editable copies are made from these. Par times are typical goals, not standards. */

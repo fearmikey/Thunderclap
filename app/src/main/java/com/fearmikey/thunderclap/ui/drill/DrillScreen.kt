@@ -108,7 +108,8 @@ fun DrillScreen(vm: TimerViewModel, drillId: String?, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
         TopBar(stringResource(R.string.drill_title), { guarded(onBack) }) {
-            AccentButton(stringResource(R.string.action_save), onClick = { vm.saveDrill(edit); onBack() })
+            // The keyboard's trailing space shouldn't end up in headers and the CSV ("STEEL 5  · STRING 1").
+            AccentButton(stringResource(R.string.action_save), onClick = { vm.saveDrill(edit.copy(name = edit.name.trim().ifEmpty { original.name.trim() })); onBack() })
         }
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),

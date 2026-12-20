@@ -60,6 +60,11 @@ Approved by the owner (Dec 19, 2026), mockups `docs/design/guided/` (Guided.html
   check) in the stepper; GO then offers Calibrate on the Detection row.
   The microphone permission is asked here with the rationale; without it the card explains that live fire would
   only beep and Do this later continues.
+- **Microphone permission** (`rememberMicPermission`, `MicAccess`): the same flow from START, the setup's Allow
+  microphone and Beep & detection (Allow microphone, Calibrate): rationale, then Android's prompt. A denial shows
+  why the mic is needed with Try again; after the second denial Android stops asking, so the dialog offers "Open
+  app settings" instead (a first denial is remembered, since shouldShowRequestPermissionRationale is also false
+  before the first ask). Every message points to dry fire with Par beeps only, which needs no microphone.
 - **MODE** (g6): click detection (test meter; the sensitivity comes from the quietest test click within 12 dB of the
   loudest, `ClickTest`, so echoes can't push it to 10) or par beeps only (`Drill.clickDetection = false`), auto-repeat
   and rest. The choice is written to the drill and carried to a drill picked on the next step.
@@ -70,15 +75,21 @@ Approved by the owner (Dec 19, 2026), mockups `docs/design/guided/` (Guided.html
   the active drill. Back with unsaved changes asks "Discard changes?". Built-in drills are edited in place, can't be
   deleted and offer Reset to default (`DrillInfo.isModified/resetToDefault`); new drills are "My drill N" counting
   only the user's own drills. Par dialogs ignore taps outside (they used to drop a typed value).
-- **GO** (g4): drill, par (the row opens the quick par editor: the drill's last par, or No par), start beep (Test
+- **GO** (g4): drill, par (the row opens the quick par editor: the drill's last par, or No par; every par is listed,
+  "1.00 / 2.00"), start beep (Test
   shows "Playing" while it sounds), detection (preset + calibrated or plain sensitivity; Calibrate jumps to HEAR
-  while live fire isn't calibrated), dry reps; a warning when the phone's media volume is low or off (the beep uses
+  while live fire isn't calibrated; Back or Next from a step opened by Edit/Calibrate returns to GO), dry reps; a
+  warning when the phone's media volume is low or off (the beep uses
   the media stream; polled once a second); a big round START (160 dp on short screens). START replaces the back
   stack with Home + Timer, and the timer shows STAND BY at once (no READY flash).
+  Par beeps only needs a par (`Drill.needsPar`): without one GO shows a warning and START opens the par editor, and
+  the quick par editor doesn't offer No par for such a drill (`TimerMachine` would still end a par-less rep at 15 s).
 - **After a string** (g7): "What next?" 2x2 (Run it again, See splits = review, Change drill = DRILL then GO, End
   session) and, when the latest string beats every earlier string of the session and the drill's par, "Best of today"
   with a par suggestion rounded down to 0.05 s (`ParSuggest`; Set changes the drill's last par).
-- **Leaving**: back (system or the top bar arrow) from the timer returns Home (asking first while a string runs).
+- **Leaving**: back (system or the top bar arrow) from the timer returns Home (asking first while a string runs:
+  live "Stop this string?" stops and keeps the string; dry fire "End dry fire?" ends the session; the dialog closes
+  by itself when the string ends behind it).
   Live fire keeps the session, so Quick start continues it; End session starts a new one. Ending or leaving a dry
   session shows the "dry fire is over" confirmation per the setting: Say it ("Say it out loud before you reload.",
   OK), Tap it (a "Dry fire is over" button; Back and tapping outside don't dismiss it), or Off.
@@ -89,13 +100,14 @@ Approved by the owner (Dec 19, 2026), mockups `docs/design/guided/` (Guided.html
   shots?" card with Adjust sensitivity (opens Beep & detection) replaces the stop text; the string ends by itself at
   15 s (or 3 s after the last par beep if later), never auto-repeats, and is saved as a no-shot string with the same
   card on the result. Dry auto reps pause instead of cycling.
-- **Saved strings**: every string that reached the start beep is saved, including live STOP with no shots, so
-  History matches what happened. Only a string interrupted before any shot by Pause, End, Next rep or leaving is
-  dropped.
+- **Saved strings**: every string that reached the start beep is saved, including live STOP with no shots and a
+  live string stopped by leaving the app, so History matches what happened. Only a dry rep interrupted before any
+  click by Pause, End or Next rep is dropped, and it gives its rep number back.
 - **Dry fire Pause**: one paused state in both modes: PAUSED in the header and the ring, What next? (Resume, See
   splits, Change drill, End session) when there are reps, and RESUME + END at the bottom. Auto reps show WAIT FOR THE
   BEEP in the delay and REST · NEXT REP IN n between reps.
-- **App leaves the screen** (Home, another app, screen off; not rotation): a running live string stops (shots kept)
+- **App leaves the screen** (Home, another app, screen off; not rotation): a running live string stops (and is
+  saved like STOP)
   and dry auto reps pause, with a note on return. Chosen over a foreground service: a shot timer that keeps beeping
   and listening unseen is the less safe default, Android gives background apps a silent microphone without a
   microphone foreground service (two more permissions and a permanent notification), and the screen is kept on

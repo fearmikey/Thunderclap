@@ -70,6 +70,7 @@ import com.fearmikey.thunderclap.ui.components.TcSlider
 import com.fearmikey.thunderclap.ui.components.TcSwitch
 import com.fearmikey.thunderclap.ui.components.TcText
 import com.fearmikey.thunderclap.ui.components.TopBar
+import com.fearmikey.thunderclap.ui.components.rememberMicPermission
 import com.fearmikey.thunderclap.ui.theme.Tc
 import com.fearmikey.thunderclap.ui.timer.Fmt
 import com.fearmikey.thunderclap.ui.timer.presetLabel
@@ -91,10 +92,13 @@ fun SettingsScreen(vm: TimerViewModel, onBack: () -> Unit) {
     var confirmChecklistOff by remember { mutableStateOf(false) }
     val testPlaying by vm.testBeepPlaying.collectAsStateWithLifecycle()
     val mediaVolume by rememberMediaVolume(vm::mediaVolume)
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { micAllowed = it }
+    val mic = rememberMicPermission(onResult = { micAllowed = it })
+    val allowMic = { mic.request(onGranted = { micAllowed = true }) }
 
     // The live meter runs only while this screen is in the foreground.
     LifecycleResumeEffect(micAllowed, s.debugFileMic) {
+        // Back from the app's system settings: the mic may have been turned on there.
+        micAllowed = MicSources.hasPermission(context) || (s.debugFileMic && MicSources.isDebuggable(context))
         if (micAllowed) vm.levelMonitor.start()
         onPauseOrDispose { vm.levelMonitor.stop() }
     }
@@ -172,7 +176,7 @@ fun SettingsScreen(vm: TimerViewModel, onBack: () -> Unit) {
                         }
                     } else {
                         SecondaryButton(
-                            stringResource(R.string.mic_allow_meter), { permission.launch(Manifest.permission.RECORD_AUDIO) },
+                            stringResource(R.string.mic_allow_meter), allowMic,
                             Modifier.padding(top = 10.dp), icon = Icons.Rounded.Mic, iconTint = Tc.Live,
                         )
                     }
@@ -185,7 +189,7 @@ fun SettingsScreen(vm: TimerViewModel, onBack: () -> Unit) {
                 RowDivider()
                 SettingRow(
                     stringResource(R.string.calibrate), subtitle = stringResource(R.string.calibrate_sub), leading = Icons.Rounded.AutoFixHigh,
-                    onClick = if (micAllowed) ({ calibrating = true }) else ({ permission.launch(Manifest.permission.RECORD_AUDIO) }),
+                    onClick = if (micAllowed) ({ calibrating = true }) else ({ mic.request(onGranted = { micAllowed = true; calibrating = true }) }),
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Tc.Muted)
                 }

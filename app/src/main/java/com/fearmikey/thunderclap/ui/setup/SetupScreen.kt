@@ -43,6 +43,7 @@ import com.fearmikey.thunderclap.core.SetupFlow
 import com.fearmikey.thunderclap.core.SetupStep
 import com.fearmikey.thunderclap.timer.TimerViewModel
 import com.fearmikey.thunderclap.ui.components.TopBar
+import com.fearmikey.thunderclap.ui.components.rememberMicPermission
 import com.fearmikey.thunderclap.ui.drill.QuickParDialog
 import com.fearmikey.thunderclap.ui.theme.Tc
 import kotlin.math.roundToInt
@@ -94,20 +95,13 @@ fun SetupScreen(
     // ---- microphone ----
     fun micOk() = MicSources.hasPermission(context) || (settings.debugFileMic && MicSources.isDebuggable(context))
     var micAllowed by rememberSaveable { mutableStateOf(micOk()) }
-    var showRationale by rememberSaveable { mutableStateOf(false) }
     var askedMic by rememberSaveable { mutableStateOf(false) }
-    var startAfterGrant by rememberSaveable { mutableStateOf(false) }
     val start = {
         vm.completeSetup(mode)
         onStarted()
     }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        micAllowed = granted || micOk()
-        if (startAfterGrant) {
-            startAfterGrant = false
-            if (granted) start() else Toast.makeText(context, resources.getString(R.string.mic_denied), Toast.LENGTH_LONG).show()
-        }
-    }
+    val mic = rememberMicPermission(onResult = { granted -> micAllowed = granted || micOk() })
+    val allowMic = { mic.request(onGranted = { micAllowed = true }) }
     LifecycleResumeEffect(settings.debugFileMic) {
         micAllowed = micOk()
         onPauseOrDispose { }
@@ -147,33 +141,20 @@ fun SetupScreen(
         }
     }
 
-    if (showRationale) {
-        AlertDialog(
-            onDismissRequest = { showRationale = false; startAfterGrant = false },
-            icon = { Icon(Icons.Rounded.Mic, null) },
-            title = { Text(stringResource(R.string.mic_rationale_title)) },
-            text = { Text(stringResource(R.string.mic_rationale_body)) },
-            confirmButton = {
-                TextButton({ showRationale = false; permission.launch(Manifest.permission.RECORD_AUDIO) }) {
-                    Text(stringResource(R.string.mic_rationale_allow))
-                }
-            },
-            dismissButton = { TextButton({ showRationale = false; startAfterGrant = false }) { Text(stringResource(R.string.action_cancel)) } },
-            containerColor = Tc.Surface2,
-        )
-    }
-    // Live fire asks for the microphone on HEAR, with the rationale first.
+    // Live fire asks for the microphone on HEAR, with the rationale first (not when Android stopped asking:
+    // the card's Allow button then leads to the app settings).
     LaunchedEffect(step, micAllowed) {
         if (step == SetupStep.HEAR && !micAllowed && !askedMic) {
             askedMic = true
-            showRationale = true
+            if (!mic.blocked()) allowMic()
         }
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         TopBar(
             stringResource(if (mode == FireMode.LIVE) R.string.setup_live_title else R.string.setup_dry_title),
-            onBack = onExit,
+            // After Edit/Calibrate on GO the arrow goes back to GO, like system Back.
+            onBack = { if (flow.returnToGo) flow.back()?.let(::go) else onExit() },
         ) {
             if (step == SetupStep.GO && settings.setupDone(mode)) {
                 TextButton({ go(flow.restart(settings.drySafetyChecklist)) }) {
@@ -189,7 +170,7 @@ fun SetupScreen(
                     settings = settings, meter = meter, micAllowed = micAllowed, listening = listening,
                     heard = calSens?.let { 3 } ?: peaks.size.coerceAtMost(3), calSens = calSens,
                     onPreset = vm::setLivePreset,
-                    onAllowMic = { permission.launch(Manifest.permission.RECORD_AUDIO) },
+                    onAllowMic = allowMic,
                     onStartOver = { calSens = null; vm.levelMonitor.resetHits() },
                 )
                 SetupStep.MODE -> ModeStep(
@@ -197,7 +178,7 @@ fun SetupScreen(
                     onClick = { on -> vm.updateDrill { it.copy(clickDetection = on) } },
                     onAutoRepeat = { on -> vm.updateDrill { it.copy(autoRepeat = on) } },
                     onRest = { ms -> vm.updateDrill { it.copy(restMs = ms) } },
-                    onAllowMic = { permission.launch(Manifest.permission.RECORD_AUDIO) },
+                    onAllowMic = allowMic,
                 )
                 SetupStep.DRILL -> DrillStep(
                     mode = mode, drills = drills, selectedId = drill.id,
@@ -223,7 +204,12 @@ fun SetupScreen(
                         onCalibrate = { hearSkipped = false; go(flow.edit(SetupStep.HEAR)) },
                         onTestBeep = vm::testBeep,
                         onStart = {
-                            if (vm.needsMicPermission()) { startAfterGrant = true; showRationale = true } else start()
+                            when {
+                                // Par beeps only with no par: ask for the par instead of starting a rep that never ends.
+                                drill.needsPar -> parFor = drill.id
+                                vm.needsMicPermission() -> mic.request(onGranted = { micAllowed = true; start() })
+                                else -> start()
+                            }
                         },
                     )
                 }
@@ -263,7 +249,8 @@ fun SetupScreen(
     }
     parFor?.let { id ->
         drills.firstOrNull { it.id == id }?.let { d ->
-            QuickParDialog(d, onDismiss = { parFor = null }, onSet = { ms -> vm.setPar(id, ms) })
+            // The stored drill keeps its own fire mode; the setup's mode decides whether it listens.
+            QuickParDialog(d.copy(fireMode = mode), onDismiss = { parFor = null }, onSet = { ms -> vm.setPar(id, ms) })
         }
     }
 }

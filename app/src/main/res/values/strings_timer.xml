@@ -71,8 +71,9 @@
     <string name="hint_none_body">Keep the phone within a few feet and the mic uncovered, then raise the sensitivity or calibrate.</string>
     <string name="hint_none_title_click">No click heard</string>
     <string name="hint_none_body_click">Auto reps are paused. Move the phone within arm\'s reach or raise the click sensitivity.</string>
+    <string name="hint_none_body_click_manual">Move the phone within arm\'s reach or raise the click sensitivity.</string>
     <string name="hint_adjust">Adjust sensitivity</string>
-    <string name="left_screen_stopped">The string stopped when Thunderclap left the screen. Shots heard before that are kept.</string>
+    <string name="left_screen_stopped">The string stopped when Thunderclap left the screen. What was timed so far is kept in History.</string>
     <string name="left_screen_paused">Paused when Thunderclap left the screen. Tap Resume to carry on.</string>
 
     <!-- Dry fire (s3) -->
@@ -86,6 +87,7 @@
     <string name="no_par_set">NO PAR SET</string>
     <string name="reps_col_rep">REP</string>
     <string name="reps_col_click">CLICK</string>
+    <string name="reps_col_par">PAR</string>
     <string name="reps_delay">delay %1$s s</string>
     <string name="cd_under_par">Under par</string>
     <string name="cd_over_par">Over par</string>
@@ -99,9 +101,15 @@
 
     <!-- Mic permission -->
     <string name="mic_rationale_title">Microphone</string>
-    <string name="mic_rationale_body">Thunderclap listens for shots (or trigger clicks) while a string is being timed and on the sensitivity test. Audio is analyzed on the phone and never stored; only shot times are saved.</string>
+    <string name="mic_rationale_body">Thunderclap listens for shots (or trigger clicks) while a string is being timed and on the sensitivity test. Audio is analyzed on the phone and never stored; only shot times are saved. Dry fire with Par beeps only works without the microphone.</string>
     <string name="mic_rationale_allow">Allow</string>
-    <string name="mic_denied">Without the microphone the timer can\'t detect shots. Dry fire with click detection off works without it.</string>
+    <string name="mic_not_now">Not now</string>
+    <string name="mic_denied_title">Microphone not allowed</string>
+    <string name="mic_denied_body">Thunderclap needs the microphone to hear your shots and trigger clicks, so live fire can\'t time strings without it. Dry fire with Par beeps only works without the microphone.</string>
+    <string name="mic_try_again">Try again</string>
+    <string name="mic_blocked_title">Turn on the microphone</string>
+    <string name="mic_blocked_body">Android won\'t ask again. To hear shots, open the app settings, then Permissions › Microphone › Allow only while using the app. Dry fire with Par beeps only works without the microphone.</string>
+    <string name="mic_open_settings">Open app settings</string>
     <string name="mic_allow_meter">Allow microphone</string>
 
     <!-- Drill setup (s4) -->
@@ -129,6 +137,10 @@
     <string name="par_edit_hint">Seconds after the start beep</string>
     <string name="par_invalid">Enter a time between 0.10 and 300 s</string>
     <string name="par_quick_title">Par · %1$s</string>
+    <string name="par_quick_title_last">Last par · %1$s</string>
+    <string name="par_quick_earlier">Results are judged against the last par. Earlier par beeps (%1$s s) stay; change them in the drill editor.</string>
+    <string name="par_quick_needed">Par beeps only: each rep ends at the par beep, so it needs a par time.</string>
+    <string name="par_needed_toast">Par beeps only needs a par time to end each rep. Set one first.</string>
     <string name="par_quick_none">No par</string>
     <string name="cd_edit_par">Change par</string>
     <string name="section_string">STRING</string>
@@ -216,7 +228,12 @@
     <string name="mode_label_dry">Dry fire</string>
     <string name="review_meta">%1$s · %2$s · %3$s</string>
     <string name="review_string_timeline">STRING %1$d · TIMELINE</string>
-    <string name="review_hint">Tap a marker to drop an echo or add a missed shot</string>
+    <string name="review_hint">Tap a marker to drop an echo · long-press the line to add a missed shot · drag to move</string>
+    <string name="review_add_hint">Long-press the line to add a shot there</string>
+    <string name="review_undo_added">Shot added</string>
+    <string name="review_undo_removed">Shot removed</string>
+    <string name="review_undo_moved">Shot moved</string>
+    <string name="review_undo">Undo</string>
     <string name="section_session">SESSION</string>
     <string name="session_best_avg">BEST %1$s · AVG %2$s</string>
     <string name="col_total">TOTAL</string>
@@ -230,7 +247,10 @@
     <string name="export_done">CSV saved</string>
     <string name="export_failed">Could not save the CSV</string>
     <string name="share_text_header">%1$s, %2$s</string>
-    <string name="share_text_string">String %1$d: %2$s s (%3$s)</string>
+    <string name="share_text_string">String %1$d: %2$s s (splits %3$s)</string>
+    <string name="share_text_string_empty">String %1$d: no shots</string>
+    <string name="share_text_rep">Rep %1$d: %2$s s</string>
+    <string name="share_text_rep_empty">Rep %1$d: no time recorded</string>
     <string name="today">Today</string>
     <string name="yesterday">Yesterday</string>
 </resources>

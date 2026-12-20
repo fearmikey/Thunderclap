@@ -100,6 +100,7 @@ import com.fearmikey.thunderclap.core.Drill
 import com.fearmikey.thunderclap.core.FireMode
 import com.fearmikey.thunderclap.core.ParSuggest
 import com.fearmikey.thunderclap.core.ParSuggestion
+import com.fearmikey.thunderclap.core.ParText
 import com.fearmikey.thunderclap.core.Phase
 import com.fearmikey.thunderclap.core.ShotString
 import com.fearmikey.thunderclap.core.StartMode
@@ -121,6 +122,7 @@ import com.fearmikey.thunderclap.ui.components.StringTimeline
 import com.fearmikey.thunderclap.ui.components.TcCard
 import com.fearmikey.thunderclap.ui.components.TcText
 import com.fearmikey.thunderclap.ui.components.TcTint
+import com.fearmikey.thunderclap.ui.components.rememberMicPermission
 import com.fearmikey.thunderclap.ui.drill.QuickParDialog
 import com.fearmikey.thunderclap.ui.setup.DryOverDialog
 import com.fearmikey.thunderclap.ui.setup.SmallButton
@@ -149,6 +151,7 @@ fun TimerScreen(
     val settings by vm.settings.collectAsStateWithLifecycle()
     val session by vm.currentSession.collectAsStateWithLifecycle()
     val paused by vm.paused.collectAsStateWithLifecycle()
+    val pausedByNothingHeard by vm.pausedByNothingHeard.collectAsStateWithLifecycle()
     val leftScreen by vm.stoppedWhenLeft.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -167,29 +170,20 @@ fun TimerScreen(
         if (snap.micFailed) Toast.makeText(context, resources.getString(R.string.mic_failed), Toast.LENGTH_LONG).show()
     }
 
-    var showRationale by rememberSaveable { mutableStateOf(false) }
     var confirmStop by rememberSaveable { mutableStateOf(false) }
     var dryOver by rememberSaveable { mutableStateOf(false) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) vm.start()
-        else Toast.makeText(context, resources.getString(R.string.mic_denied), Toast.LENGTH_LONG).show()
+    var editPar by rememberSaveable { mutableStateOf(false) }
+    val mic = rememberMicPermission()
+    /** Par-only dry fire needs a par to end each rep: ask for one instead of starting a rep that never ends. */
+    val needsPar = {
+        val missing = drill.needsPar
+        if (missing) {
+            Toast.makeText(context, resources.getString(R.string.par_needed_toast), Toast.LENGTH_LONG).show()
+            editPar = true
+        }
+        missing
     }
-    val start = { if (vm.needsMicPermission()) showRationale = true else vm.start() }
-    if (showRationale) {
-        AlertDialog(
-            onDismissRequest = { showRationale = false },
-            icon = { Icon(Icons.Rounded.Mic, null) },
-            title = { Text(stringResource(R.string.mic_rationale_title)) },
-            text = { Text(stringResource(R.string.mic_rationale_body)) },
-            confirmButton = {
-                TextButton({ showRationale = false; permission.launch(Manifest.permission.RECORD_AUDIO) }) {
-                    Text(stringResource(R.string.mic_rationale_allow))
-                }
-            },
-            dismissButton = { TextButton({ showRationale = false }) { Text(stringResource(R.string.action_cancel)) } },
-            containerColor = Tc.Surface2,
-        )
-    }
+    val start = { if (!needsPar()) { if (vm.needsMicPermission()) mic.request(onGranted = vm::start) else vm.start() } }
 
     val dry = drill.fireMode == FireMode.DRY
     /** End session: a new session starts next time; dry fire reminds you to say it's over. */
@@ -201,14 +195,16 @@ fun TimerScreen(
     val leave = { if (dry) endSession() else onHome() }
     val back = { if (snap.active) confirmStop = true else leave() }
     BackHandler { back() }
+    // The string (or rep) can end by itself behind the dialog: then there is nothing left to stop.
+    LaunchedEffect(snap.active) { if (!snap.active) confirmStop = false }
     if (confirmStop) {
         StopConfirmDialog(
-            onStop = { confirmStop = false; vm.stopForLeaving(); leave() },
+            dry = dry,
+            onStop = { confirmStop = false; if (dry) endSession() else { vm.stop(); onHome() } },
             onKeep = { confirmStop = false },
         )
     }
     if (dryOver) DryOverDialog(settings.dryOver) { dryOver = false; onHome() }
-    var editPar by rememberSaveable { mutableStateOf(false) }
     if (editPar) QuickParDialog(drill, onDismiss = { editPar = false }, onSet = { ms -> vm.setPar(drill.id, ms) })
 
     val running = snap.timer.phase == Phase.DELAY || snap.timer.phase == Phase.RUNNING
@@ -216,7 +212,7 @@ fun TimerScreen(
     val mine = session?.takeIf { it.drillId == drill.id && it.fireMode == drill.fireMode }
     val suggestion = if (snap.active) null else mine?.let { s -> ParSuggest.of(s.strings.map { it.string.totalMs }, drill.parTimesMs.lastOrNull()) }
     val actions = NextActions(
-        runAgain = if (dry && paused) vm::nextRep else start,
+        runAgain = if (dry && paused) ({ if (!needsPar()) vm.nextRep() }) else start,
         seeSplits = { mine?.let { onReview(it.id) } ?: onOpenHistory() },
         changeDrill = onChangeDrill,
         endSession = endSession,
@@ -245,7 +241,7 @@ fun TimerScreen(
             when {
                 dry -> DryContent(
                     drill, snap, mine, settings.detection(FireMode.DRY).sensitivity, suggestion, onSetPar, actions,
-                    paused = paused, showHint = showHint, onAdjust = adjustSensitivity,
+                    paused = paused, pausedByNothingHeard = pausedByNothingHeard, showHint = showHint, onAdjust = adjustSensitivity,
                 )
                 running -> RunningContent(drill, snap, presetName, settings.detection(FireMode.LIVE).thresholdDbfs, showHint, adjustSensitivity)
                 else -> ResultContent(drill, snap, mine, suggestion, onSetPar, actions, adjustSensitivity)
@@ -260,7 +256,9 @@ fun TimerScreen(
             onStop = vm::stop,
             onPause = vm::pause,
             onEnd = endSession,
-            onNextRep = { if (vm.needsMicPermission()) showRationale = true else vm.nextRep() },
+            onNextRep = {
+                if (!needsPar()) { if (vm.needsMicPermission()) mic.request(onGranted = vm::nextRep) else vm.nextRep() }
+            },
         )
     }
 }
@@ -374,7 +372,7 @@ private fun ParBar(d: Drill, onEdit: () -> Unit) {
         ) {
             SectionLabel(stringResource(R.string.go_row_par).uppercase())
             Text(
-                par?.let { stringResource(R.string.go_par_value, TimeFormat.seconds(it)) } ?: stringResource(R.string.go_par_none),
+                par?.let { stringResource(R.string.go_par_value, ParText.of(d.parTimesMs)) } ?: stringResource(R.string.go_par_none),
                 style = Digits.style(18), color = if (par != null) Tc.Good else Tc.Muted,
             )
             Icon(Icons.Rounded.Edit, null, Modifier.size(16.dp), tint = Tc.Muted)
@@ -424,10 +422,9 @@ fun drillSummary(d: Drill): androidx.compose.ui.text.AnnotatedString {
         StartMode.FIXED -> stringResource(R.string.drill_start_fixed, Fmt.delay(d.fixedDelayMs))
         StartMode.RANDOM -> Fmt.delayRange(d.randomMinMs, d.randomMaxMs).let { (a, b) -> stringResource(R.string.drill_start_random, a, b) }
     } to null
-    val par = d.parTimesMs.lastOrNull()
-    if (par != null) {
-        val full = stringResource(R.string.drill_par, TimeFormat.seconds(par))
-        val v = TimeFormat.seconds(par)
+    if (d.parTimesMs.isNotEmpty()) {
+        val v = ParText.of(d.parTimesMs)
+        val full = stringResource(R.string.drill_par, v)
         parts += full.removeSuffix(v) to v
     } else parts += stringResource(R.string.drill_no_par) to null
     if (d.autoRepeat) parts += "" to stringResource(R.string.drill_auto_repeat)
@@ -506,6 +503,7 @@ private fun ResultContent(
             shotsMs = str.shotsMs, parMs = str.parTimesMs.lastOrNull(), fillMs = str.totalMs ?: 0,
             beepLabel = stringResource(R.string.tl_beep),
             parLabel = str.parTimesMs.lastOrNull()?.let { stringResource(R.string.tl_par, TimeFormat.seconds(it)) },
+            earlierParsMs = str.parTimesMs.dropLast(1),
             firstShotLabel = str.firstShotMs?.let(TimeFormat::seconds),
             modifier = Modifier.padding(top = 18.dp, bottom = 4.dp, start = 2.dp, end = 2.dp),
         )
@@ -652,6 +650,7 @@ private fun RunningContent(d: Drill, snap: EngineSnapshot, presetName: String, t
             shotsMs = t.shotsMs, parMs = d.parTimesMs.lastOrNull(), fillMs = snap.elapsedMs,
             beepLabel = stringResource(R.string.tl_beep),
             parLabel = d.parTimesMs.lastOrNull()?.let { stringResource(R.string.tl_par, TimeFormat.seconds(it)) },
+            earlierParsMs = d.parTimesMs.dropLast(1),
             modifier = Modifier.padding(top = 18.dp, start = 2.dp, end = 2.dp),
         )
         val cfg = TimerConfig()
@@ -724,6 +723,7 @@ private fun DryContent(
     onSetPar: (Long) -> Unit,
     actions: NextActions,
     paused: Boolean,
+    pausedByNothingHeard: Boolean,
     showHint: Boolean,
     onAdjust: () -> Unit,
 ) {
@@ -779,7 +779,7 @@ private fun DryContent(
                 SectionLabel(phaseText, color = phaseColor)
                 Text(TimeFormat.seconds(shown), style = Digits.style(104).copy(lineHeight = 96.sp), color = if (t.phase == Phase.DELAY) Tc.Dim else Tc.Ink)
                 SectionLabel(
-                    if (par != null) stringResource(R.string.par_beep_at, TimeFormat.seconds(par)) else stringResource(R.string.no_par_set),
+                    if (par != null) stringResource(R.string.par_beep_at, ParText.of(d.parTimesMs)) else stringResource(R.string.no_par_set),
                     color = Tc.Dry,
                 )
             }
@@ -790,10 +790,12 @@ private fun DryContent(
                 stringResource(R.string.hint_title_click), stringResource(R.string.hint_body_click, endS), Tc.Dry, onAdjust,
                 Modifier.padding(top = 12.dp),
             )
-        } else if (!snap.active && d.clickDetection && reps.lastOrNull()?.shotsMs?.isEmpty() == true) {
+        } else if (!snap.active && d.clickDetection && reps.lastOrNull()?.shotsMs?.isEmpty() == true && (!paused || pausedByNothingHeard)) {
+            // Only about the rep that heard nothing: not after a Pause the user chose.
             NotHearingCard(
-                stringResource(R.string.hint_none_title_click), stringResource(R.string.hint_none_body_click), Tc.Dry, onAdjust,
-                Modifier.padding(top = 12.dp),
+                stringResource(R.string.hint_none_title_click),
+                stringResource(if (pausedByNothingHeard) R.string.hint_none_body_click else R.string.hint_none_body_click_manual),
+                Tc.Dry, onAdjust, Modifier.padding(top = 12.dp),
             )
         }
         if (!snap.active && reps.isNotEmpty()) {
@@ -802,17 +804,23 @@ private fun DryContent(
         }
         Row(Modifier.fillMaxWidth().padding(top = 24.dp, start = 4.dp, end = 4.dp, bottom = 6.dp)) {
             SectionLabel(stringResource(R.string.reps_col_rep), Modifier.weight(1f))
-            SectionLabel(stringResource(R.string.reps_col_click), Modifier.padding(end = 36.dp))
+            // Par-only reps have no click time: show the par they ran with instead of a column of dashes.
+            SectionLabel(stringResource(if (d.clickDetection) R.string.reps_col_click else R.string.reps_col_par), Modifier.padding(end = 36.dp))
         }
         reps.withIndex().reversed().forEach { (i, r) ->
             RowDivider()
             val total = r.string.totalMs
+            val parOnlyRep = total == null && !d.clickDetection && r.parTimesMs.isNotEmpty()
             Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${i + 1}", Modifier.width(62.dp), fontFamily = Condensed, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Tc.Ink)
                 Text(stringResource(R.string.reps_delay, Fmt.oneDecimal(r.delayMs)), Modifier.weight(1f), fontSize = 14.sp, color = Tc.Muted)
                 Text(
-                    total?.let(TimeFormat::seconds) ?: stringResource(R.string.stat_empty),
-                    style = Digits.style(22), color = Tc.Ink, textAlign = TextAlign.End, modifier = Modifier.width(70.dp),
+                    when {
+                        total != null -> TimeFormat.seconds(total)
+                        parOnlyRep -> ParText.of(r.parTimesMs)
+                        else -> stringResource(R.string.stat_empty)
+                    },
+                    style = Digits.style(22), color = if (parOnlyRep) Tc.Muted else Tc.Ink, textAlign = TextAlign.End, modifier = Modifier.width(70.dp),
                 )
                 Box(Modifier.width(36.dp), contentAlignment = Alignment.CenterEnd) {
                     val under = r.string.underPar
