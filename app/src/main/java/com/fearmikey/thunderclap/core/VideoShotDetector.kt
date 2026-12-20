@@ -12,8 +12,10 @@ import kotlin.math.roundToInt
  * @param belowLoudestDb drop impulses this far below the loudest one (other bays, talking, steps).
  * @param afterBeepMs ignore impulses this soon after the beep ends (the beep's echo, the gate closing).
  * @param pauseMs a silence longer than this (movement, reload) only continues the string when the
- *   next shot is about as loud as the string so far (within [pauseBelowDb] of its median peak):
- *   the shooter's own gun, not talking, footsteps or the next bay.
+ *   shooting resumes about as loud as the string so far: the loudest shot within [clusterMs] after the
+ *   pause must be within [pauseBelowDb] of the string's median peak. A quieter sound after a pause
+ *   (talking, footsteps, handling the phone, the next bay) ends the string.
+ * @param clusterMs see [pauseMs].
  * @param endGapMs the string always ends at a silence longer than this (0 = never).
  */
 data class VideoDetectionConfig(
@@ -24,6 +26,7 @@ data class VideoDetectionConfig(
     val afterBeepMs: Int = 150,
     val pauseMs: Int = 1_000,
     val pauseBelowDb: Double = 4.0,
+    val clusterMs: Int = 700,
     val endGapMs: Int = 4_000,
 ) {
     companion object {
@@ -102,6 +105,29 @@ object VideoShotDetector {
             for (j in max(0, i - k) until i) if (e[j] < m) m = e[j]
             prevMin[i] = if (i == 0) e[0] else m
         }
+        // Pass 1 finds the loudest burst; pass 2 skips bursts too far below it WITHOUT starting the
+        // echo hold-off, so a quiet sound just before a shot (a footstep, the gate opening) can't
+        // swallow the shot that follows it.
+        val loudest = scan(samples, env, config, fromSample, toSample, prevMin, k, look, peakN, gap, minPeakDb = null)
+            .maxOfOrNull { it.peakDb } ?: return emptyList()
+        return scan(samples, env, config, fromSample, toSample, prevMin, k, look, peakN, gap, minPeakDb = loudest - config.belowLoudestDb)
+    }
+
+    private fun scan(
+        samples: FloatArray,
+        env: Envelope,
+        config: VideoDetectionConfig,
+        fromSample: Long,
+        toSample: Long,
+        prevMin: DoubleArray,
+        k: Int,
+        look: Int,
+        peakN: Int,
+        gap: Int,
+        minPeakDb: Double?,
+    ): List<Shot> {
+        val e = env.energyDb
+        val n = e.size
         val cand = ArrayList<Shot>()
         var i = 0
         while (i < n && env.sampleOf(i) < fromSample) i++
@@ -110,20 +136,22 @@ object VideoShotDetector {
             if (e[i] - prevMin[i] >= config.riseDb) {
                 var top = i
                 for (j in i until minOf(n, i + look)) if (e[j] > e[top]) top = j
+                var pk = e[top]
+                for (j in top until minOf(n, top + peakN)) if (e[j] > pk) pk = e[j]
+                // Skip on the onset's own top (within LOOK_MS), not the 60 ms peak window, which can reach
+                // into the next shot and give a quiet footstep that shot's level.
+                if (minPeakDb != null && e[top] < minPeakDb) { i++; continue }
                 val base = prevMin[i]
                 val half = base + (e[top] - base) / 2
                 var on = i
                 while (on < top && e[on] < half) on++
-                var pk = e[top]
-                for (j in top until minOf(n, top + peakN)) if (e[j] > pk) pk = e[j]
                 cand += Shot(refineOnset(samples, env.sampleOf(on) - env.winSamples / 2, env.sampleOf(top) + env.winSamples / 2), e[top] - base, pk)
                 i = max(top, on + gap)
             } else {
                 i++
             }
         }
-        val loudest = cand.maxOfOrNull { it.peakDb } ?: return emptyList()
-        return cand.filter { it.peakDb >= loudest - config.belowLoudestDb }
+        return cand
     }
 
     /**
@@ -153,7 +181,14 @@ object VideoShotDetector {
             if (gapMs > config.pauseMs) {
                 val peaks = shots.subList(0, i).map { it.peakDb }.sorted()
                 val median = peaks[peaks.size / 2]
-                if (shots[i].peakDb < median - config.pauseBelowDb) return i
+                // Judge the resumed array by its loudest shot within clusterMs: the first shot out of
+                // the phone's noise gate often comes through a few dB quieter than the rest.
+                var level = shots[i].peakDb
+                var j = i + 1
+                while (j < shots.size && (shots[j].sample - shots[j - 1].sample) * 1000 / sampleRate <= config.clusterMs &&
+                    (shots[j].sample - shots[i].sample) * 1000 / sampleRate <= config.clusterMs
+                ) { level = maxOf(level, shots[j].peakDb); j++ }
+                if (level < median - config.pauseBelowDb) return i
             }
         }
         return shots.size

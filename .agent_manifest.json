@@ -95,7 +95,7 @@
     },
     "video": {
       "app/src/main/java/com/fearmikey/thunderclap/core/VideoAnalysis.kt": "VideoAudio (decoded mono PCM + media time of sample 0), VideoAnalysis (beep candidates, markers from a beep via VideoShotDetector trimmed to the string, manual beep at playhead), AudioStart (media time of sample 0: first input time clamped to 0), PcmMix (MediaCodec PCM 16-bit/float interleaved -> mono)",
-      "app/src/main/java/com/fearmikey/thunderclap/core/VideoShotDetector.kt": "VideoDetectionConfig (rise, echo gap, loudness, after-beep hold-off, pause/end-gap string rules; Indoor preset) + VideoShotDetector: high-band (>2 kHz) log-energy jumps on a 2.5 ms FFT envelope, sample-accurate onsets, loudness filter, stringLength (where the string ends)",
+      "app/src/main/java/com/fearmikey/thunderclap/core/VideoShotDetector.kt": "VideoDetectionConfig (rise, echo gap, loudness, after-beep hold-off, pause/end-gap string rules; Indoor preset) + VideoShotDetector: high-band (>2 kHz) log-energy jumps on a 2.5 ms FFT envelope, sample-accurate onsets, loudness filter, stringLength (where the string ends) String end: after a pause > pauseMs the loudest shot within clusterMs must be within pauseBelowDb of the median; bursts below the loudness floor are skipped before the echo hold-off (two passes).",
       "app/src/main/java/com/fearmikey/thunderclap/core/Scoring.kt": "PowerFactor, Hits, HitZone, HitFactor (USPSA/IPSC: A5, C4/3, D2/1, M/NS/P -10, floor 0, 4-decimal format), Scorecard (hits, power factor, official time; time/HF/rounds mismatch against a ShotString), OfficialTime (parse, nearest shot within 150 ms)",
       "app/src/main/java/com/fearmikey/thunderclap/core/VideoMarkers.kt": "VideoMarkers (beep + shots in media ms, edit ops, snappedToOfficial, ShotString), WaveWindow (visible waveform slice, px<->ms, zoom, follow), Waveform (1 ms envelope, peaks, sqrt display scale, marker hit test), MediaTime (0:04.21 formats, ETA)",
       "app/src/main/java/com/fearmikey/thunderclap/core/VideoFullscreen.kt": "VideoFullscreen: landscape decision from the displayed size, scrub fraction <-> ms, beep/shot tick fractions, controls auto-hide rule",
@@ -131,7 +131,8 @@
     "unit_video": "app/src/test/java/com/fearmikey/thunderclap/core/VideoCoreTest.kt (VideoMarkers, WaveWindow, Waveform, MediaTime, OverlayLayout, VideoAnalysis on synthetic clips incl. soft-attack shots and an audio start offset, PcmMix)",
     "unit_scoring": "app/src/test/java/com/fearmikey/thunderclap/core/ScoringTest.kt (hit factor points/format, Scorecard, OfficialTime, VideoShotDetector on synthetic phone audio) + ScorePanelLayoutTest.kt (score panel placement: portrait/landscape frames, all corners, sizes 60-150%, no overlap, official time snap)",
     "unit_video_robustness": "app/src/test/java/com/fearmikey/thunderclap/core/VideoRobustnessTest.kt (44.1 kHz and 3-minute clips through the analysis, AudioStart with priming, VideoDecodeBudget, VideoFullscreen orientation/scrub/ticks/auto-hide)",
-    "real_clip_report": "app/src/test/java/com/fearmikey/thunderclap/core/RealClipReport.kt: opt-in report on private real clips (THUNDERCLAP_REAL_CLIPS dir of mono f32 files); skipped otherwise"
+    "real_clip_report": "app/src/test/java/com/fearmikey/thunderclap/core/RealClipReport.kt: opt-in report on private real clips (THUNDERCLAP_REAL_CLIPS dir of mono f32 files); skipped otherwise",
+    "unit_video_string_end": "app/src/test/java/com/fearmikey/thunderclap/core/VideoStringEndTest.kt (resumed array after a move, lone/quiet cluster after a pause, hard end gap, quiet sound before a shot)"
   },
   "known_gaps_and_stubs": []
 }
