@@ -139,7 +139,7 @@ internal fun OverlayScreen(
     ) { pad ->
         val landscape = LocalWindowInfo.current.containerSize.let { it.width > it.height }
         val paneArgs = PaneArgs(
-            st.string, st.markers.beepMs, style, showControls = false, score = st.score,
+            st.string, st.markers.beepMs, style, showControls = false, score = st.score, gauge = st.gauge,
             caption = if (running) stringResource(R.string.video_preview_paused) else null,
             onTap = {
                 if (vm.player.isPlaying) vm.player.pause() else {
@@ -224,6 +224,13 @@ internal fun OverlayScreen(
                             stringResource(if (hasHits) R.string.video_score_result_on else R.string.video_score_result_none),
                         ) {
                             TcSwitch(style.showScore && hasHits, { vm.setStyle(style.copy(showScore = it)) }, enabled = hasHits && !running)
+                        }
+                        RowDivider()
+                        SettingRow(
+                            stringResource(R.string.video_hf_gauge),
+                            stringResource(if (hasHits) R.string.video_hf_gauge_on else R.string.video_hf_gauge_none),
+                        ) {
+                            TcSwitch(st.hfGauge && hasHits, vm::setHfGauge, enabled = hasHits && !running)
                         }
                         RowDivider()
                         SettingRow(stringResource(R.string.video_brand), stringResource(R.string.video_brand_hint)) {

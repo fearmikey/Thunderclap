@@ -47,6 +47,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import com.fearmikey.thunderclap.R
+import com.fearmikey.thunderclap.core.HitFactorTimeline
 import com.fearmikey.thunderclap.core.MediaTime
 import com.fearmikey.thunderclap.core.OverlayStyle
 import com.fearmikey.thunderclap.core.Scorecard
@@ -99,6 +100,8 @@ data class PaneArgs(
     val showControls: Boolean,
     /** Entered hits: the HUD draws the hit factor panel after the last shot. */
     val score: Scorecard? = null,
+    /** The running hit factor: non-null draws the hit factor gauge. */
+    val gauge: HitFactorTimeline? = null,
     /** Tap on the video (the overlay screen has no controls bar: tap toggles playback). */
     val onTap: (() -> Unit)? = null,
     /** Fill the parent (fullscreen player) instead of the 16:9 frame. */
@@ -125,6 +128,7 @@ fun VideoPane(
     modifier: Modifier = Modifier,
     showControls: Boolean = true,
     score: Scorecard? = null,
+    gauge: HitFactorTimeline? = null,
     fill: Boolean = false,
     onFullscreen: (() -> Unit)? = null,
     caption: String? = null,
@@ -164,7 +168,7 @@ fun VideoPane(
             val pos = clock.position.longValue
             Canvas(Modifier.fillMaxSize()) {
                 drawIntoCanvas { c ->
-                    renderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), string, pos - (beepMs ?: 0), style, beepMs != null, score)
+                    renderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), string, pos - (beepMs ?: 0), style, beepMs != null, score, gauge)
                 }
             }
         }

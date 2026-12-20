@@ -153,7 +153,29 @@ Approved by the owner (Dec 19, 2026), mockups `docs/design/guided/` (Guided.html
 5. Overlay style: Timer only / + Splits / + Timeline, corner, size, par result (or "Set par"), hit factor result,
    Thunderclap label, keep audio, Trim to the run (default on), export size. After the last shot the HUD shows the HF panel in the timer's column
    (below the timer for top corners, above it for bottom corners), shrunk if needed so it never covers the splits
-   panel or timeline; an official time replaces the timer's final value. The preview stays fixed above the settings.
+   panel or timeline; an official time replaces the timer's final value. When that column is too short (150 % on a
+   landscape clip) it goes next to the timer, or on the end card in place of the splits panel. The preview stays fixed above the settings.
+   Text size: every panel's text and padding use the panel unit, `OverlayLayout.TEXT_SCALE` (1.22) times the mockup's
+   unit, so all overlay text reads about 22 % bigger than the mockups at the same Size; margins and the timeline keep
+   the mockup unit. The score panel's minimum scale is 0.5 / 1.22, so its smallest text is what it was before. The debug
+   `DebugHudMatrixActivity` renders every layout x corner x size on 720p/1080p portrait and landscape frames with the
+   longest content (16 shots, 108.42 s, par, penalties; HF 12.3456) and logs overlaps (`HUDCHECK`): none.
+   Hit factor gauge ("Hit factor gauge", off by default, per clip; disabled with "Enter your hits to show it" until hits
+   are entered): `HitFactorTimeline` (pure core) gives the running hit factor = points so far / time since the beep. Only
+   totals are known, so each shot earns stage points / shots (penalties spread the same way, from the net points), so
+   the curve ends exactly on the stage HF at the last shot; it is 0 before the first shot, decays between shots and holds
+   the final HF after. When the stage time (official, or the video time rounded to 0.01 s) differs from the last shot's
+   video time, the clock under the whole curve is scaled by stage time / last shot time: exact at the last shot,
+   monotonic everywhere, safe for any official time (settling only the last segment would bend that split and break
+   when the official time is shorter than it). Jumps at shots are eased over 180 ms (smoothstep) as a pure function of
+   time, so preview, seeks and export frames agree and the needle never jitters. Dial: 240 degree arc, 0 to a nice
+   number >= 1.25 x max(peak, final HF), fixed for the video; zone track red below 85 % of the final HF, amber up to it,
+   green above (`Tc.Warn` amber token); white tick at the final HF; needle, filled arc and the 2-decimal value in the
+   current zone's color; "HF" in the panel corner. Placement: a corner the time and splits don't use (Timer only: the
+   other corner on the timer's edge; with splits: diagonal to the timer, above/below the timeline), 1.3x in portrait;
+   its size is fixed for the video and the splits list keeps at least three rows next to it. Export cost: the overlay
+   bitmap is redrawn only when `HudFrameKey` or the gauge key (needle in 0.005 HF steps) changes, which during the
+   string is every frame anyway and after the ease settles never.
 6. Export: Transformer, H.264, at 720p (default) or up to 1080p (sources above 720p; `Presentation` scales before
    the overlay, so every GPU texture is output-sized), source frame rate, HUD drawn from `Hud.at(t - beep)` and
    redrawn only when it changes (`HudFrameKey`). The preview player is stopped while it renders. MP4 timestamps and
@@ -176,7 +198,7 @@ Approved by the owner (Dec 19, 2026), mockups `docs/design/guided/` (Guided.html
    `SENSOR_LANDSCAPE` and the system bars hide; both are restored on exit, and a rotation keeps the player state
    (ViewModel) and the full-screen flag (saveable). A new player surface (rotation, moving the pane) gets a frame
    again: in place, or the last frame when the clip has ended (it stayed black there).
-8. Saved work: every change on a clip (markers, preset, par, hits, official time) is saved per clip
+8. Saved work: every change on a clip (markers, preset, par, hits, official time, hit factor gauge) is saved per clip
    (`VideoSessionStore`, 20 most recent, times and counts only) and restored when the same clip is opened again
    (matched by uri or by duration + size + file size), with a "Picked up where you left off" note; the intro
    screen offers "Continue" for the last one, the overflow menu "Start over". Back never loses work.

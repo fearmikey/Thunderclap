@@ -17,6 +17,8 @@ data class VideoSession(
     val score: Scorecard,
     /** Markers were changed by hand after the last detection (a preset switch asks first). */
     val edited: Boolean,
+    /** The overlay's hit factor gauge was switched on for this clip. */
+    val hfGauge: Boolean = false,
 ) {
     val shotCount: Int get() = markers.toShotString().shotCount
 
@@ -36,6 +38,7 @@ data class VideoSession(
         kv("pf", score.powerFactor.name)
         kv("official", score.officialTimeMs)
         kv("edited", edited)
+        kv("gauge", hfGauge)
     }
 
     companion object {
@@ -63,6 +66,7 @@ data class VideoSession(
                     officialTimeMs = m["official"]?.toLongOrNull(),
                 ),
                 edited = m["edited"] == "true",
+                hfGauge = m["gauge"] == "true",
             )
         }.getOrNull()
 
