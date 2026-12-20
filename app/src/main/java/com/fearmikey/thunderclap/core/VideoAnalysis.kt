@@ -59,6 +59,23 @@ object VideoAnalysis {
 
     const val BURST_MS = 15
 
+    /** How far a dragged shot looks for the shot it was meant for (drags are placed by eye, close). */
+    const val SNAP_MS = 40L
+
+    /** How far "Add shot" / long-press looks (the playhead or a finger is rarely within 40 ms). */
+    const val ADD_SNAP_MS = 100L
+
+    /**
+     * Media time of the shot heard within [radiusMs] of [atMs] (see [VideoShotDetector.onsetNear]),
+     * or [atMs] itself when nothing there sounds like a shot.
+     */
+    fun snapToShot(audio: VideoAudio, env: VideoShotDetector.Envelope, atMs: Long, radiusMs: Long = SNAP_MS): Long {
+        val sr = audio.sampleRate
+        val on = VideoShotDetector.onsetNear(audio.samples, sr, env, audio.sampleAt(atMs), radiusMs * sr / 1000)
+            ?: return atMs
+        return audio.msOf(on)
+    }
+
     /** A beep placed by hand at [atMs] (the "Set beep at playhead" fallback). */
     fun manualBeep(audio: VideoAudio, atMs: Long): BeepCandidate {
         val start = audio.sampleAt(atMs)

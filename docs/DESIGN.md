@@ -77,26 +77,44 @@ Approved by the owner (Dec 19, 2026), mockups `docs/design/guided/` (Guided.html
 
 ## Video analysis flow
 1. Home screen "Score a video" (no session, drill or par needed), or Review -> "Analyze video" (passes the
-   drill's par) -> photo picker (`PickVisualMedia(VideoOnly)`, no permission).
+   drill's par) -> photo picker (`PickVisualMedia(VideoOnly)`, no permission). The first visit shows the intro
+   screen instead of jumping into the picker; later visits open the picker unless there is a clip to continue.
 2. Decode audio, find beep candidates; first one preselected, "Change" cycles candidates or lets the user
    drag the BEEP marker. Shots detected from the beep to the next beep / end of clip.
-3. Waveform scrubber with draggable markers (tap to remove, + to add at playhead); live HUD preview over the player.
-4. Scoring card (below the splits): Major/Minor, counters for A, C, D, M, NS, P (tap +1, minus or long press -1),
-   optional official time. An official time within 150 ms of a shot makes that shot the last one (later markers
+3. Waveform scrubber: a tap never edits. Tap a marker to select it (bar below: "Shot 4 · time · split" with
+   Delete), tap elsewhere to seek, drag a marker to move it (snaps to the shot's onset within 40 ms on release),
+   drag the playhead to scrub, drag elsewhere to pan a zoomed view (overview bar under the waveform), long-press
+   to add a shot. "+ Add shot" (at the playhead, snapped) sits next to the SPLITS label. Undo button in the
+   waveform header; snackbar Undo only for the edit that showed it. Crowded marker numbers collapse to knobs; a
+   paused jump (split chip, selection) brings the playhead into view. Live HUD preview over the player.
+4. Scoring card (below the splits): Major/Minor, counters for A, C, D, M, NS, P (tap +1, minus -1, long press to
+   type the count), optional official time (applied on Done, on closing the keyboard or on leaving the field; kept
+   above the keyboard). An official time within 150 ms of a shot makes that shot the last one (later markers
    removed, one undo); otherwise the markers stay and the card notes "Using the official time ... (video ...)".
-   Points (A5, C4/3, D2/1, M/NS/P -10, never below 0), time (official or video) and hit factor with 4 decimals;
-   a hint when detected shots and scored rounds differ. The power factor is remembered; hits are per clip.
-5. Overlay style: Timer / Timer + splits / Full HUD, corner, size, par result, hit factor result, keep audio. After
-   the last shot the HUD shows the HF panel in the timer's column (below the timer for top corners, above it for
-   bottom corners), shrunk if needed so it never covers the splits panel or timeline; an official time replaces
-   the timer's final value.
-6. Export: Transformer at the source resolution and frame rate, HUD drawn per frame from `Hud.at(t - beep)`,
-   saved to `Movies/Thunderclap` via MediaStore (`IS_PENDING`), progress + cancel; original untouched.
+   Points (A5, C4/3, D2/1, M/NS/P -10, never below 0), time (official, or video rounded to the 0.01 s shown) and
+   hit factor with 4 decimals; a hint when detected shots and scored rounds differ. The power factor and the
+   Outdoor/Indoor preset are remembered; switching the preset after editing markers asks first (Undo restores).
+5. Overlay style: Timer only / + Splits / + Timeline, corner, size, par result (or "Set par"), hit factor result,
+   Thunderclap label, keep audio, export size. After the last shot the HUD shows the HF panel in the timer's column
+   (below the timer for top corners, above it for bottom corners), shrunk if needed so it never covers the splits
+   panel or timeline; an official time replaces the timer's final value. The preview stays fixed above the settings.
+6. Export: Transformer, H.264, at 720p (default) or up to 1080p (sources above 720p; `Presentation` scales before
+   the overlay, so every GPU texture is output-sized), source frame rate, HUD drawn from `Hud.at(t - beep)` and
+   redrawn only when it changes (`HudFrameKey`). The preview player is stopped while it renders. MP4 timestamps and
+   `DATE_TAKEN` are set to now (the export sorts as new in the gallery). Saved to `Movies/Thunderclap` via
+   MediaStore (`IS_PENDING`); original untouched. Progress shows on the overlay screen, in place of the Export
+   button on the analysis screen, and in a foreground-service notification (`ExportService`, Cancel action;
+   "Video saved" with Share when it finishes in the background). Result: Share + Open (own task); cancel says so.
 7. Full screen (player button, mockup s9): the same player view (moved with `movableContentOf`, so no decoder
    surface swap) fills the screen with the HUD in the export style; tap shows/hides the controls (auto-hide after
    3 s while playing), double tap plays/pauses, scrub bar with beep/shot ticks. Landscape clips request
    `SENSOR_LANDSCAPE` and the system bars hide; both are restored on exit, and a rotation keeps the player state
    (ViewModel) and the full-screen flag (saveable).
+8. Saved work: every change on a clip (markers, preset, par, hits, official time) is saved per clip
+   (`VideoSessionStore`, 20 most recent, times and counts only) and restored when the same clip is opened again
+   (matched by uri or by duration + size + file size), with a "Picked up where you left off" note; the intro
+   screen offers "Continue" for the last one, the overflow menu "Start over". Back never loses work.
+9. Landscape: video on the left, the cards scroll on the right; compact bottom bar.
 
 ### Phone formats
 - Audio is decoded to mono float at the track's own rate (44.1/48 kHz, mono/stereo/multichannel averaged; AAC, Opus

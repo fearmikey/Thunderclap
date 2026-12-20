@@ -2,6 +2,8 @@ package com.fearmikey.thunderclap.video
 
 import android.content.Context
 import androidx.core.content.edit
+import com.fearmikey.thunderclap.core.DetectionPreset
+import com.fearmikey.thunderclap.core.ExportSize
 import com.fearmikey.thunderclap.core.OverlayStyle
 import com.fearmikey.thunderclap.core.PowerFactor
 
@@ -18,6 +20,7 @@ class OverlayPrefs(context: Context) {
             showParResult = prefs.getBoolean(K_PAR, d.showParResult),
             keepAudio = prefs.getBoolean(K_AUDIO, d.keepAudio),
             showScore = prefs.getBoolean(K_SCORE, d.showScore),
+            showBrand = prefs.getBoolean(K_BRAND, d.showBrand),
         )
     }
 
@@ -28,12 +31,27 @@ class OverlayPrefs(context: Context) {
         putBoolean(K_PAR, s.showParResult)
         putBoolean(K_AUDIO, s.keepAudio)
         putBoolean(K_SCORE, s.showScore)
+        putBoolean(K_BRAND, s.showBrand)
     }
 
     /** Last power factor picked on the scoring card (most shooters always shoot the same one). */
     fun loadPowerFactor(): PowerFactor = enumOr(prefs.getString(K_PF, null), PowerFactor.MINOR)
 
     fun savePowerFactor(pf: PowerFactor) = prefs.edit { putString(K_PF, pf.name) }
+
+    /** Last detection preset (a shooter who trains indoors keeps getting Indoor). */
+    fun loadPreset(): DetectionPreset = enumOr(prefs.getString(K_PRESET, null), DetectionPreset.OUTDOOR)
+
+    fun savePreset(p: DetectionPreset) = prefs.edit { putString(K_PRESET, p.name) }
+
+    fun loadExportSize(): ExportSize = enumOr(prefs.getString(K_EXPORT_SIZE, null), ExportSize.DEFAULT)
+
+    fun saveExportSize(s: ExportSize) = prefs.edit { putString(K_EXPORT_SIZE, s.name) }
+
+    /** The intro screen was shown once; later visits open the photo picker right away. */
+    var introSeen: Boolean
+        get() = prefs.getBoolean(K_INTRO, false)
+        set(v) = prefs.edit { putBoolean(K_INTRO, v) }
 
     private inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E =
         enumValues<E>().firstOrNull { it.name == name } ?: default
@@ -45,6 +63,10 @@ class OverlayPrefs(context: Context) {
         const val K_PAR = "par_result"
         const val K_AUDIO = "keep_audio"
         const val K_SCORE = "score_result"
+        const val K_BRAND = "brand"
         const val K_PF = "power_factor"
+        const val K_PRESET = "preset"
+        const val K_EXPORT_SIZE = "export_size"
+        const val K_INTRO = "intro_seen"
     }
 }

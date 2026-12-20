@@ -105,6 +105,8 @@ data class PaneArgs(
     val fill: Boolean = false,
     /** Shows the fullscreen button in the controls bar. */
     val onFullscreen: (() -> Unit)? = null,
+    /** Centered note over the video (the preview is stopped while an export renders). */
+    val caption: String? = null,
 )
 
 /**
@@ -125,6 +127,7 @@ fun VideoPane(
     score: Scorecard? = null,
     fill: Boolean = false,
     onFullscreen: (() -> Unit)? = null,
+    caption: String? = null,
 ) {
     val context = LocalContext.current
     val renderer = remember(context) { HudRenderer(HudLabels.from(context)) }
@@ -146,6 +149,12 @@ fun VideoPane(
                     renderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), string, pos - (beepMs ?: 0), style, beepMs != null, score)
                 }
             }
+        }
+        if (caption != null) {
+            Text(
+                caption, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 10.dp, vertical = 6.dp),
+            )
         }
         if (showControls) {
             Row(
