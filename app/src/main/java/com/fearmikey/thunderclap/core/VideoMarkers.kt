@@ -78,6 +78,17 @@ data class WaveWindow(val startMs: Long, val spanMs: Long) {
         return WaveWindow(start, span).clamped(durationMs)
     }
 
+    /**
+     * Where the zoom buttons zoom around: the selected marker when it is in view, else the playhead
+     * when it is in view, else the middle of the window (zooming around a playhead parked at 0:00
+     * jumped the view to the start of the clip).
+     */
+    fun zoomAnchor(selectedMs: Long?, playheadMs: Long): Long = when {
+        selectedMs != null && contains(selectedMs) -> selectedMs
+        contains(playheadMs) -> playheadMs
+        else -> startMs + spanMs / 2
+    }
+
     /** Scrolls so [tMs] is visible again (it lands 10% from the left edge). */
     fun following(tMs: Long, durationMs: Long): WaveWindow =
         if (contains(tMs)) this else WaveWindow(tMs - spanMs / 10, spanMs).clamped(durationMs)

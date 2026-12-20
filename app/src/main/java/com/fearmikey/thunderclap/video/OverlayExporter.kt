@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Environment
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.graphics.createBitmap
 import androidx.media3.common.Effect
@@ -21,6 +22,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.Clock
 import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.container.MdtaMetadataEntry
 import androidx.media3.container.Mp4TimestampData
 import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.OverlayEffect
@@ -36,14 +38,18 @@ import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.InAppMp4Muxer
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
+import com.fearmikey.thunderclap.core.ClipRange
 import com.fearmikey.thunderclap.core.HudFrameKey
+import com.fearmikey.thunderclap.core.Mp4AudioEdit
 import com.fearmikey.thunderclap.core.OverlayStyle
 import com.fearmikey.thunderclap.core.Scorecard
 import com.fearmikey.thunderclap.core.ShotString
+import com.fearmikey.thunderclap.core.VideoExportMarker
 import com.google.common.collect.ImmutableList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.RandomAccessFile
 
 /**
  * Draws the HUD on every exported frame, timed from the frame's presentation time. The bitmap is
@@ -56,6 +62,8 @@ class HudCanvasOverlay(
     private val beepMs: Long,
     private val style: OverlayStyle,
     private val score: Scorecard? = null,
+    /** Media time of the export's first frame: a trimmed export's frames are timed from 0 again. */
+    private val clipStartMs: Long = 0,
 ) : BitmapOverlay() {
     private val renderer = HudRenderer(labels)
     private var size: Size? = null
@@ -78,7 +86,7 @@ class HudCanvasOverlay(
             canvas = Canvas(b)
             lastKey = Long.MIN_VALUE
         }
-        val tMs = presentationTimeUs / 1000 - beepMs
+        val tMs = presentationTimeUs / 1000 + clipStartMs - beepMs
         val key = HudFrameKey.of(string, tMs, score?.officialTimeMs)
         if (key != lastKey) {
             lastKey = key
@@ -111,6 +119,8 @@ class OverlayExporter(private val context: Context) {
 
     private var transformer: Transformer? = null
     private var tempFile: File? = null
+    /** Source of a trimmed passthrough export whose audio edit [saveToMovies] restores first. */
+    private var primingSource: Uri? = null
     private var startedAt = 0L
     private val progressHolder = ProgressHolder()
 
@@ -126,6 +136,8 @@ class OverlayExporter(private val context: Context) {
         val hasAudio: Boolean,
         val transcodeAudio: Boolean,
         val outputShortSide: Int?,
+        /** Export only this part of the clip ("Trim to the run"); null = the whole clip. */
+        val clip: ClipRange? = null,
     )
 
     /** Starts the export; [onRendered] runs on the main thread when Transformer finishes. */
@@ -138,7 +150,7 @@ class OverlayExporter(private val context: Context) {
     private fun run(job: Job, onRendered: (file: File?, error: String?) -> Unit, retriesLeft: Int) {
         val out = File(context.cacheDir, "export-${SystemClock.elapsedRealtime()}.mp4")
         tempFile = out
-        val overlay = HudCanvasOverlay(HudLabels.from(context), job.string, job.beepMs, job.style, job.score)
+        val overlay = HudCanvasOverlay(HudLabels.from(context), job.string, job.beepMs, job.style, job.score, job.clip?.startMs ?: 0)
         // Scale first, so the overlay bitmap and every GPU texture after it are output-sized: a
         // 1080p or 4K source exported at 720p needs a fraction of the memory (the 1080p export ran
         // the emulator out of memory with full-size textures).
@@ -146,7 +158,16 @@ class OverlayExporter(private val context: Context) {
             job.outputShortSide?.let { add(Presentation.createForShortSide(it)) }
             add(OverlayEffect(ImmutableList.of<TextureOverlay>(overlay)))
         }
-        val item = EditedMediaItem.Builder(MediaItem.fromUri(job.source))
+        val media = MediaItem.Builder().setUri(job.source).apply {
+            job.clip?.let { c ->
+                setClippingConfiguration(
+                    MediaItem.ClippingConfiguration.Builder().setStartPositionMs(c.startMs).setEndPositionMs(c.endMs).build(),
+                )
+            }
+        }.build()
+        // MP4 audio of a trimmed clip still passes through (re-encoding it was 58 ms late, worse than
+        // passthrough); see restorePriming for the one edit it loses.
+        val item = EditedMediaItem.Builder(media)
             .setRemoveAudio(!job.style.keepAudio || !job.hasAudio)
             .setEffects(Effects(ImmutableList.of(), ImmutableList.copyOf(video)))
             .build()
@@ -170,6 +191,7 @@ class OverlayExporter(private val context: Context) {
             .addListener(object : Transformer.Listener {
                 override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                     transformer = null
+                    primingSource = job.source.takeIf { job.clip != null && job.hasAudio && job.style.keepAudio && !job.transcodeAudio }
                     onRendered(out, null)
                 }
 
@@ -190,10 +212,32 @@ class OverlayExporter(private val context: Context) {
         t.start(item, out.absolutePath)
     }
 
+    /**
+     * A trimmed export passes the audio through but drops the source's encoder-delay edit (iPhone-style
+     * AAC: 2112 samples), which put the sound 41 ms behind the picture; copy it back ([Mp4AudioEdit]).
+     * A whole-clip export keeps it, and Pixel clips have none, so this changes nothing there.
+     */
+    private fun restorePriming(source: Uri, file: File) {
+        runCatching {
+            val src = context.contentResolver.openInputStream(source)?.buffered()?.use(Mp4AudioEdit::readMoov)
+                ?.let(Mp4AudioEdit::find) ?: return
+            val (pos, moov) = file.inputStream().buffered().use(Mp4AudioEdit::locateMoov) ?: return
+            val field = Mp4AudioEdit.find(moov) ?: return
+            val value = Mp4AudioEdit.fixFor(src, field) ?: return
+            RandomAccessFile(file, "rw").use { f ->
+                f.seek(pos + field.offset)
+                if (field.wide) f.writeLong(value) else f.writeInt(value.toInt())
+            }
+            Log.i("TcVideo", "restored audio edit media time $value (source ${src.value}/${src.timescale})")
+        }.onFailure { Log.w("TcVideo", "audio edit not restored: $it") }
+    }
+
     private fun stampNow(entries: MutableSet<Metadata.Entry>) {
         entries.removeAll { it is Mp4TimestampData }
         val now = Mp4TimestampData.unixTimeToMp4TimeSeconds(System.currentTimeMillis())
         entries.add(Mp4TimestampData(now, now))
+        // Marks the file as an export, so picking it again can be caught (the picker hides names).
+        entries.add(MdtaMetadataEntry(VideoExportMarker.KEY, "1".toByteArray(), MdtaMetadataEntry.TYPE_INDICATOR_STRING))
     }
 
     /** Percent done (0..100) or null when unknown. */
@@ -224,6 +268,8 @@ class OverlayExporter(private val context: Context) {
         }
         val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         var uri: Uri? = null
+        primingSource?.let { restorePriming(it, file) }
+        primingSource = null
         try {
             uri = resolver.insert(collection, values) ?: return@withContext Result.Failed("MediaStore insert failed")
             resolver.openOutputStream(uri)!!.use { os -> file.inputStream().use { it.copyTo(os) } }
@@ -247,5 +293,9 @@ class OverlayExporter(private val context: Context) {
 
     companion object {
         const val FOLDER = "Thunderclap"
+        const val NAME_PREFIX = "Thunderclap_"
+
+        /** Exports are named "Thunderclap_<date>.mp4" (see the ViewModel's export name). */
+        fun isExportName(name: String): Boolean = name.startsWith(NAME_PREFIX) && name.endsWith(".mp4", ignoreCase = true)
     }
 }

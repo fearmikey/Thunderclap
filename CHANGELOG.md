@@ -42,6 +42,9 @@ First test build for phones (0.1.0 was never released, so everything is listed h
 - Overlay: "Thunderclap label" switch, and "Set par" right on the overlay screen.
 - Microphone denied: a clear message instead of buttons that did nothing. After a first "Don't allow" Thunderclap explains why it needs the mic and offers Try again; once Android stops asking, the dialog opens the app's system settings (from START, the setup's Allow microphone, and Allow microphone / Calibrate in Beep & detection). Each message points to dry fire with Par beeps only, which needs no microphone.
 - Session review: every shot edit (add, remove, move) shows an Undo bar for a few seconds.
+- Video: "check this one" hints. Markers that look wrong get a red badge on the waveform and the split chips, with "N markers to check · Show" under the waveform and a one-line reason on the selected marker (quieter group after a pause, maybe after the string; very close to another shot, maybe an echo; much quieter than your other shots; after the official time; one shot more than rounds scored). Show and Next step through them. The hints never change the markers, and detection itself is unchanged.
+- Video export: "Trim to the run" (on by default) exports from 2 s before the beep to 3 s after the last shot, so the result card stays up for 3 s; switch it off for the whole clip. The HUD, the audio and the result card stay in sync in the trimmed file.
+- Video: picking one of your own exports says so ("This is a Thunderclap export", with Pick another or Use it anyway), so a second timer doesn't get burned in by mistake. Exports carry a small metadata tag for this (the photo picker hides file names).
 
 ### Improved
 - Dry fire Pause is the same in both modes: PAUSED on screen, What next? with Resume, and RESUME + END at the bottom (END no longer disappears). Auto reps say WAIT FOR THE BEEP during the delay and REST · NEXT REP IN n between reps.
@@ -74,6 +77,13 @@ First test build for phones (0.1.0 was never released, so everything is listed h
 - Par-only dry reps show the par they ran with instead of a column of dashes.
 - Drill names are saved without the keyboard's trailing space.
 - Shared session text says "String 2: no shots" (dry fire: "Rep 2: no time recorded") instead of "String 2: - s ()", and labels the splits.
+- Video export time left: estimated from how fast the run and the rest of the clip actually render (it was 2-3x too high).
+- Video zoom buttons zoom around the selected marker, or the playhead when it's in view, or the middle of the view. They no longer jump to 0:00.
+- Video markers are easier to hit in fast strings: a tap in the marker row picks the nearest marker within a finger's width, and the hint says split chips select too.
+- Official time: TIME and hit factor follow the field while you type, and tapping anywhere else applies it (not only the keyboard's ✓).
+- The undo bar after adding or removing a shot sits over the top of the video and has no close button, so it no longer covers "Add shot" and a tap after it fades can't add a shot by accident.
+- After an export is saved, Open and Share take the place of the Export button (they were hidden under it); "Export again" is on the result card. Changing the markers, hits or style afterwards brings the Export button back.
+- Holding on the waveform to add a shot also moves the video to it.
 
 ### Fixed
 - A live string or dry click rep with nothing heard ran forever (75 s and counting) while the screen promised it would stop.
@@ -101,3 +111,5 @@ First test build for phones (0.1.0 was never released, so everything is listed h
 - "No click heard / Auto reps are paused" showed after you paused yourself; it now shows only for a rep that heard nothing (and without "auto reps are paused" when they weren't).
 - Rep numbers skipped: a rep stopped before its beep, or dropped by NEXT REP/Pause before any click, no longer uses up a number (REP 3 follows 2 kept reps).
 - Opening a setup again could bring back the state of an earlier visit after the app had been in the background (Live fire setup reopened mid-way, still in dry-fire mode); every visit now starts fresh.
+- Rotating the full-screen player at the very end of a clip showed a black picture with only the overlay.
+- Undo after "Detect again" brought the markers back but left Outdoor/Indoor on the new choice.

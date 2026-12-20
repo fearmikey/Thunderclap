@@ -64,6 +64,8 @@ fun WaveformScrubber(
     markers: VideoMarkers,
     playheadMs: Long,
     selected: Int,
+    /** Marker indices to check ([com.fearmikey.thunderclap.core.MarkerHints]): drawn with a badge. */
+    flagged: Set<Int>,
     onSeek: (Long) -> Unit,
     onSelectShot: (Int) -> Unit,
     onAddShotAt: (Long) -> Unit,
@@ -75,8 +77,11 @@ fun WaveformScrubber(
 ) {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val chipSlop = with(density) { 14.dp.toPx() }
-    val lineSlop = with(density) { 6.dp.toPx() }
+    // Fast strings put markers a few dp apart: a tap in the marker row picks the NEAREST marker
+    // within a finger's width, so every marker can be selected without zooming.
+    val chipSlop = with(density) { 24.dp.toPx() }
+    val chipBand = with(density) { 34.dp.toPx() }
+    val lineSlop = with(density) { 8.dp.toPx() }
     val headSlop = with(density) { 16.dp.toPx() }
     val labelBand = with(density) { 20.dp.toPx() }
     val beepLabel = stringResource(R.string.video_marker_beep)
@@ -99,7 +104,7 @@ fun WaveformScrubber(
     // applies, so taps between close shots still move the playhead.
     fun hit(x: Float, y: Float, width: Float): DragTarget {
         val (w, m, head) = cur
-        val slop = if (y <= labelBand + chipSlop / 2) chipSlop else lineSlop
+        val slop = if (y <= chipBand) chipSlop else lineSlop
         val shotXs = m.shotsMs.map { w.xOf(it, width) }
         val s = Waveform.nearestWithin(shotXs, x, slop)
         val beepD = m.beepMs?.let { kotlin.math.abs(w.xOf(it, width) - x) } ?: Float.MAX_VALUE
@@ -174,7 +179,7 @@ fun WaveformScrubber(
         Canvas(Modifier.fillMaxWidth().height(108.dp)) {
             val overview = 4.dp.toPx()
             drawWave(envelope, envelopeStartMs, window, labelBand, overview)
-            drawMarkers(measurer, window, markers, beepLabel, if (dragShot >= 0) dragShot else selected, selected, overview)
+            drawMarkers(measurer, window, markers, beepLabel, if (dragShot >= 0) dragShot else selected, selected, overview, flagged)
             val px = window.xOf(playheadMs, size.width)
             if (px in 0f..size.width) drawRect(Color.White, Offset(px - 1.dp.toPx(), labelBand), Size(2.dp.toPx(), size.height - labelBand - overview))
             drawOverview(window, durationMs, overview)
@@ -219,6 +224,7 @@ private fun DrawScope.drawMarkers(
     highlight: Int,
     selected: Int,
     bottomPad: Float,
+    flagged: Set<Int>,
 ) {
     val style = TextStyle(fontFamily = Condensed, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 0.5.sp)
     val chipH = 18.dp.toPx()
@@ -258,6 +264,13 @@ private fun DrawScope.drawMarkers(
         } else {
             // Crowded: a small knob instead of an unreadable number.
             drawCircle(color, radius = 3.dp.toPx(), center = Offset(x, chipH - 4.dp.toPx()))
+        }
+        if (i in flagged) {
+            // "Check this one": a red ring on the line just under the chip row (visible even when crowded).
+            val c = Offset(x, chipH + 7.dp.toPx())
+            drawCircle(Tc.Bad, radius = 5.dp.toPx(), center = c)
+            drawRect(Tc.Ink, Offset(x - 0.75.dp.toPx(), c.y - 3.dp.toPx()), Size(1.5.dp.toPx(), 3.5.dp.toPx()))
+            drawRect(Tc.Ink, Offset(x - 0.75.dp.toPx(), c.y + 1.2.dp.toPx()), Size(1.5.dp.toPx(), 1.5.dp.toPx()))
         }
     }
 }
