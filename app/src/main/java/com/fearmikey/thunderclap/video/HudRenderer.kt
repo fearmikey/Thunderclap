@@ -134,20 +134,21 @@ class HudRenderer(private val labels: HudLabels) {
             String.format(labels.locale, if (delta <= 0) labels.underPar else labels.overPar, d)
         } else null
 
-        val brandW = 1.8f * u + 0.6f * u + measure(brand, bold, 1.5f * u, 0.14f)
+        val showBrand = style.showBrand
+        val brandW = if (showBrand) 1.8f * u + 0.6f * u + measure(brand, bold, 1.5f * u, 0.14f) else 0f
         val timeW = measure(time, semi, 8.5f * u, 0.01f)
-        val shotsW = measure(shots, bold, 1.9f * u, 0.1f)
-        val pillW = pill?.let { measure(it, bold, 1.7f * u, 0.08f) + 1.6f * u } ?: 0f
+        val shotsW = measure(shots, bold, SUB * u, 0.1f)
+        val pillW = pill?.let { measure(it, bold, PILL * u, 0.08f) + 1.6f * u } ?: 0f
         val timerW = max(max(brandW, timeW), max(shotsW, pillW)) + 4f * u
-        val brandH = 1.8f * u
+        val brandH = if (showBrand) 1.8f * u + 0.4f * u else 0f
         val timeH = 8.5f * u * 0.9f
-        val shotsH = 1.9f * u * 1.2f
-        val pillH = 1.7f * u * 1.2f + 0.6f * u
-        var timerH = 1.2f * u + brandH + 0.4f * u + timeH + 0.5f * u + shotsH + 1.4f * u
+        val shotsH = SUB * u * 1.2f
+        val pillH = PILL * u * 1.2f + 0.6f * u
+        var timerH = 1.2f * u + brandH + timeH + 0.5f * u + shotsH + 1.4f * u
         if (pill != null) timerH += 0.7f * u + pillH
 
         // --- splits panel: measure
-        val rowH = 3.7f * u
+        val rowH = ROW * u
         val pad = 0.9f * u
         var rows = IntRange.EMPTY
         var splitsW = 0f
@@ -157,7 +158,7 @@ class HudRenderer(private val labels: HudLabels) {
             rows = OverlayLayout.visibleSplits(frame.shotsFired, maxRows)
             var inner = 0f
             for (i in rows) {
-                val w = measure("${i + 1}", semi, 2.5f * u, 0.01f) + 2f * u + measure(TimeFormat.seconds(frame.splitsMs[i]), semi, 2.5f * u, 0.01f)
+                val w = measure("${i + 1}", semi, SPLIT * u, 0.01f) + 2f * u + measure(TimeFormat.seconds(frame.splitsMs[i]), semi, SPLIT * u, 0.01f)
                 inner = max(inner, w + 2f * u)
             }
             splitsW = max(15f * u, inner + 2 * pad)
@@ -179,8 +180,8 @@ class HudRenderer(private val labels: HudLabels) {
             val value = HitFactor.format(hf)
             scoreLines = Triple(value, line, hits)
             val hfW = measure(labels.hf, bold, 2.6f * u, 0.1f) + 0.9f * u + measure(value, semi, 5.6f * u, 0.01f)
-            scoreW = max(hfW, max(measure(line, bold, 1.9f * u, 0.06f), measure(hits, bold, 1.9f * u, 0.06f))) + 4f * u
-            scoreH = SCORE_TOP * u + 5.6f * u * 0.9f + 0.6f * u + 2 * 1.9f * u * 1.2f + 0.3f * u + 1.4f * u
+            scoreW = max(hfW, max(measure(line, bold, SUB * u, 0.06f), measure(hits, bold, SUB * u, 0.06f))) + 4f * u
+            scoreH = SCORE_TOP * u + 5.6f * u * 0.9f + 0.6f * u + 2 * SUB * u * 1.2f + 0.3f * u + 1.4f * u
         }
 
         val place = OverlayLayout.place(width, height, style, timerW, timerH, splitsW, splitsH, scoreW, scoreH)
@@ -190,18 +191,20 @@ class HudRenderer(private val labels: HudLabels) {
         roundRect(t, 1.4f * u, panelBg)
         var y = t.top + 1.2f * u
         val x = t.left + 2f * u
-        drawBolt(canvas, x, y, 1.8f * u)
-        textLine(canvas, brand, x + 2.4f * u, y, brandH, bold, 1.5f * u, 0.14f, brandInk)
-        y += brandH + 0.4f * u
+        if (showBrand) {
+            drawBolt(canvas, x, y, 1.8f * u)
+            textLine(canvas, brand, x + 2.4f * u, y, 1.8f * u, bold, 1.5f * u, 0.14f, brandInk)
+        }
+        y += brandH
         textLine(canvas, time, x - 0.04f * u, y, timeH, semi, 8.5f * u, 0.01f, white)
         y += timeH + 0.5f * u
-        textLine(canvas, shots, x, y, shotsH, bold, 1.9f * u, 0.1f, live)
+        textLine(canvas, shots, x, y, shotsH, bold, SUB * u, 0.1f, live)
         y += shotsH
         if (pill != null) {
             y += 0.7f * u
             val under = (delta ?: 0) <= 0
             roundRect(HudBox(x, y, pillW, pillH), 0.6f * u, if (under) goodBg else badBg)
-            textLine(canvas, pill, x + 0.8f * u, y + 0.3f * u, pillH - 0.6f * u, bold, 1.7f * u, 0.08f, if (under) good else bad)
+            textLine(canvas, pill, x + 0.8f * u, y + 0.3f * u, pillH - 0.6f * u, bold, PILL * u, 0.08f, if (under) good else bad)
         }
 
         // --- splits panel: draw
@@ -212,10 +215,11 @@ class HudRenderer(private val labels: HudLabels) {
                 val cur = i == frame.shotsFired - 1
                 val row = HudBox(s.left + pad, ry, s.width - 2 * pad, rowH)
                 if (cur) roundRect(row, 0.7f * u, live)
-                textLine(canvas, "${i + 1}", row.left + u, ry + 0.6f * u, 2.5f * u, semi, 2.5f * u, 0.01f, if (cur) onLiveDim else muted)
+                val textH = rowH - 1.2f * u
+                textLine(canvas, "${i + 1}", row.left + u, ry + 0.6f * u, textH, semi, SPLIT * u, 0.01f, if (cur) onLiveDim else muted)
                 val v = TimeFormat.seconds(frame.splitsMs[i])
-                val vw = measure(v, semi, 2.5f * u, 0.01f)
-                textLine(canvas, v, row.right - u - vw, ry + 0.6f * u, 2.5f * u, semi, 2.5f * u, 0.01f, if (cur) onLive else ink)
+                val vw = measure(v, semi, SPLIT * u, 0.01f)
+                textLine(canvas, v, row.right - u - vw, ry + 0.6f * u, textH, semi, SPLIT * u, 0.01f, if (cur) onLive else ink)
                 ry += rowH
             }
         }
@@ -234,10 +238,10 @@ class HudRenderer(private val labels: HudLabels) {
                 textLine(canvas, labels.hf, sx, sy, hfH, bold, 2.6f * u, 0.1f, live)
                 textLine(canvas, lines.first, sx + measure(labels.hf, bold, 2.6f * u, 0.1f) + 0.9f * u, sy, hfH, semi, 5.6f * u, 0.01f, white)
                 sy += hfH + 0.6f * u
-                val lineH = 1.9f * u * 1.2f
-                textLine(canvas, lines.second, sx, sy, lineH, bold, 1.9f * u, 0.06f, ink)
+                val lineH = SUB * u * 1.2f
+                textLine(canvas, lines.second, sx, sy, lineH, bold, SUB * u, 0.06f, ink)
                 sy += lineH + 0.3f * u
-                textLine(canvas, lines.third, sx, sy, lineH, bold, 1.9f * u, 0.06f, brandInk)
+                textLine(canvas, lines.third, sx, sy, lineH, bold, SUB * u, 0.06f, brandInk)
             }
         }
 
@@ -264,6 +268,12 @@ class HudRenderer(private val labels: HudLabels) {
 
     private companion object {
         const val SCORE_TOP = 1.2f
+        /** Sub-line text (SHOT x/y, score lines) in units, sized to stay readable in a phone feed. */
+        const val SUB = 2.3f
+        const val PILL = 2.0f
+        /** Split list row height and text size, in units. */
+        const val ROW = 4.1f
+        const val SPLIT = 2.9f
     }
 
     private fun measure(s: String, tf: Typeface, size: Float, spacingEm: Float): Float {

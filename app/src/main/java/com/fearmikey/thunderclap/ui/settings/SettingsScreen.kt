@@ -53,7 +53,10 @@ import com.fearmikey.thunderclap.audio.meterLevel
 import com.fearmikey.thunderclap.core.DetectionConfig
 import com.fearmikey.thunderclap.core.DetectionPreset
 import com.fearmikey.thunderclap.core.ToneSynth
+import com.fearmikey.thunderclap.core.VolumeCheck
 import com.fearmikey.thunderclap.timer.TimerViewModel
+import com.fearmikey.thunderclap.ui.setup.VolumeWarning
+import com.fearmikey.thunderclap.ui.setup.rememberMediaVolume
 import com.fearmikey.thunderclap.ui.components.MeterBars
 import com.fearmikey.thunderclap.ui.components.RowDivider
 import com.fearmikey.thunderclap.ui.components.SecondaryButton
@@ -67,6 +70,7 @@ import com.fearmikey.thunderclap.ui.components.TcSlider
 import com.fearmikey.thunderclap.ui.components.TcSwitch
 import com.fearmikey.thunderclap.ui.components.TcText
 import com.fearmikey.thunderclap.ui.components.TopBar
+import com.fearmikey.thunderclap.ui.components.rememberMicPermission
 import com.fearmikey.thunderclap.ui.theme.Tc
 import com.fearmikey.thunderclap.ui.timer.Fmt
 import com.fearmikey.thunderclap.ui.timer.presetLabel
@@ -85,10 +89,16 @@ fun SettingsScreen(vm: TimerViewModel, onBack: () -> Unit) {
     var micAllowed by remember { mutableStateOf(MicSources.hasPermission(context) || (s.debugFileMic && MicSources.isDebuggable(context))) }
     var btDialog by remember { mutableStateOf(false) }
     var calibrating by remember { mutableStateOf(false) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { micAllowed = it }
+    var confirmChecklistOff by remember { mutableStateOf(false) }
+    val testPlaying by vm.testBeepPlaying.collectAsStateWithLifecycle()
+    val mediaVolume by rememberMediaVolume(vm::mediaVolume)
+    val mic = rememberMicPermission(onResult = { micAllowed = it })
+    val allowMic = { mic.request(onGranted = { micAllowed = true }) }
 
     // The live meter runs only while this screen is in the foreground.
     LifecycleResumeEffect(micAllowed, s.debugFileMic) {
+        // Back from the app's system settings: the mic may have been turned on there.
+        micAllowed = MicSources.hasPermission(context) || (s.debugFileMic && MicSources.isDebuggable(context))
         if (micAllowed) vm.levelMonitor.start()
         onPauseOrDispose { vm.levelMonitor.stop() }
     }
@@ -122,13 +132,20 @@ fun SettingsScreen(vm: TimerViewModel, onBack: () -> Unit) {
                 }
                 RowDivider()
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SecondaryButton(stringResource(R.string.test_beep), vm::testBeep, icon = Icons.AutoMirrored.Rounded.VolumeUp, iconTint = Tc.Live)
+                    SecondaryButton(
+                        stringResource(if (testPlaying) R.string.test_beep_playing else R.string.test_beep), vm::testBeep,
+                        icon = Icons.AutoMirrored.Rounded.VolumeUp, iconTint = if (testPlaying) Tc.Good else Tc.Live,
+                    )
                     Spacer(Modifier.weight(1f))
                     Column(horizontalAlignment = Alignment.End, modifier = Modifier.clickable { btDialog = true }.padding(4.dp)) {
                         Text(stringResource(R.string.bt_delay), style = TcText.rowSub)
                         Text(stringResource(R.string.ms_value, s.btDelayMs), style = TcText.value.copy(fontSize = 20.sp))
                     }
                 }
+                VolumeWarning(
+                    VolumeCheck.level(mediaVolume), (mediaVolume * 100).roundToInt(),
+                    Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                )
             }
 
             Header(stringResource(R.string.section_shot_detection))
@@ -159,7 +176,7 @@ fun SettingsScreen(vm: TimerViewModel, onBack: () -> Unit) {
                         }
                     } else {
                         SecondaryButton(
-                            stringResource(R.string.mic_allow_meter), { permission.launch(Manifest.permission.RECORD_AUDIO) },
+                            stringResource(R.string.mic_allow_meter), allowMic,
                             Modifier.padding(top = 10.dp), icon = Icons.Rounded.Mic, iconTint = Tc.Live,
                         )
                     }
@@ -172,7 +189,7 @@ fun SettingsScreen(vm: TimerViewModel, onBack: () -> Unit) {
                 RowDivider()
                 SettingRow(
                     stringResource(R.string.calibrate), subtitle = stringResource(R.string.calibrate_sub), leading = Icons.Rounded.AutoFixHigh,
-                    onClick = if (micAllowed) ({ calibrating = true }) else ({ permission.launch(Manifest.permission.RECORD_AUDIO) }),
+                    onClick = if (micAllowed) ({ calibrating = true }) else ({ mic.request(onGranted = { micAllowed = true; calibrating = true }) }),
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Tc.Muted)
                 }
@@ -180,7 +197,10 @@ fun SettingsScreen(vm: TimerViewModel, onBack: () -> Unit) {
             Header(stringResource(R.string.section_dry_fire))
             TcCard(Modifier.fillMaxWidth()) {
                 SettingRow(stringResource(R.string.setting_safety_checklist), subtitle = stringResource(R.string.setting_safety_checklist_sub)) {
-                    TcSwitch(s.drySafetyChecklist, vm::setDrySafetyChecklist, description = stringResource(R.string.setting_safety_checklist), color = Tc.Dry)
+                    TcSwitch(
+                        s.drySafetyChecklist, { on -> if (on) vm.setDrySafetyChecklist(true) else confirmChecklistOff = true },
+                        description = stringResource(R.string.setting_safety_checklist), color = Tc.Dry,
+                    )
                 }
                 RowDivider()
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -239,6 +259,20 @@ fun SettingsScreen(vm: TimerViewModel, onBack: () -> Unit) {
 
     if (btDialog) BtDelayDialog(s.btDelayMs, onDismiss = { btDialog = false }, onSet = vm::setBtDelay)
     if (calibrating) CalibrationDialog(vm, det, onDismiss = { calibrating = false })
+    if (confirmChecklistOff) {
+        AlertDialog(
+            onDismissRequest = { confirmChecklistOff = false },
+            title = { Text(stringResource(R.string.checklist_off_title)) },
+            text = { Text(stringResource(R.string.checklist_off_body)) },
+            confirmButton = {
+                TextButton({ confirmChecklistOff = false; vm.setDrySafetyChecklist(false) }) {
+                    Text(stringResource(R.string.checklist_off_confirm), color = Tc.Bad)
+                }
+            },
+            dismissButton = { TextButton({ confirmChecklistOff = false }) { Text(stringResource(R.string.checklist_keep)) } },
+            containerColor = Tc.Surface2,
+        )
+    }
 }
 
 @Composable

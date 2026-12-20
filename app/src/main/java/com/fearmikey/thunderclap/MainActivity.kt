@@ -40,6 +40,15 @@ class MainActivity : ComponentActivity() {
         handleDebugExtras(intent)
     }
 
+    /**
+     * Leaving the app (Home, another app, screen off) stops a running string and pauses auto reps instead of
+     * timing and beeping unseen with no way back; rotation and other configuration changes don't count.
+     */
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) vm.onLeftScreen()
+    }
+
     /** Debug builds: `--ez debug_file_mic true|false` switches the mic to files/mic.pcm (emulator testing). */
     private fun handleDebugExtras(i: Intent?) {
         if (i == null || !MicSources.isDebuggable(this) || !i.hasExtra(EXTRA_FILE_MIC)) return

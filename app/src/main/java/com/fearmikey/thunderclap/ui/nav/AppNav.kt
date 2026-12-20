@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -29,7 +30,8 @@ sealed interface Dest {
     data class Setup(val mode: FireMode, val entry: SetupEntry) : Dest
     /** Running and result screen. */
     data object Timer : Dest
-    data object Drill : Dest
+    /** Drill editor for [drillId], or a new drill when null. */
+    data class Drill(val drillId: String?) : Dest
     data object Settings : Dest
     data object History : Dest
     data class Review(val sessionId: String) : Dest
@@ -39,7 +41,7 @@ sealed interface Dest {
         Home -> "home"
         is Setup -> "setup:${mode.name}:${entry.name}"
         Timer -> "timer"
-        Drill -> "drill"
+        is Drill -> "drill:" + drillId.orEmpty()
         Settings -> "settings"
         History -> "history"
         is Review -> "review:$sessionId"
@@ -49,7 +51,7 @@ sealed interface Dest {
     companion object {
         fun decode(s: String): Dest = when {
             s == "timer" -> Timer
-            s == "drill" -> Drill
+            s.startsWith("drill:") -> Drill(s.removePrefix("drill:").ifEmpty { null })
             s == "settings" -> Settings
             s == "history" -> History
             s.startsWith("setup:") -> s.split(':').let { p ->
@@ -63,29 +65,36 @@ sealed interface Dest {
     }
 }
 
-/** Hand-rolled back stack: only the top destination is composed; each keeps its saveable state. */
+/**
+ * Hand-rolled back stack: only the top destination is composed; each keeps its saveable state.
+ * Every push gets a fresh number in its state key ("7:setup:LIVE:HOME"), so a screen opened again never
+ * gets the state of an earlier visit back: removeState alone missed state that had already been saved when
+ * the app went to the background, which reopened Live fire setup mid-way in the old (dry) mode.
+ */
 @Composable
 fun AppNav(vm: TimerViewModel) {
-    var stack by rememberSaveable { mutableStateOf(listOf(Dest.Home.encode())) }
+    var stack by rememberSaveable { mutableStateOf(listOf("0:" + Dest.Home.encode())) }
+    var pushes by rememberSaveable { mutableIntStateOf(0) }
     val holder = rememberSaveableStateHolder()
-    fun push(d: Dest) { stack = stack + d.encode() }
+    fun entry(d: Dest): String { pushes++; return "$pushes:${d.encode()}" }
+    fun push(d: Dest) { stack = stack + entry(d) }
     fun pop() {
         if (stack.size > 1) {
-            holder.removeState("${stack.lastIndex}:${stack.last()}")
+            holder.removeState(stack.last())
             stack = stack.dropLast(1)
         }
     }
     /** Replaces everything above Home with [top] (or returns Home when null). */
     fun resetTo(top: Dest?) {
-        stack.forEachIndexed { i, e -> if (i > 0) holder.removeState("$i:$e") }
-        stack = listOfNotNull(Dest.Home.encode(), top?.encode())
+        stack.drop(1).forEach { holder.removeState(it) }
+        stack = listOfNotNull(stack.first(), top?.let(::entry))
     }
     BackHandler(enabled = stack.size > 1) { pop() }
 
     val top = stack.last()
-    holder.SaveableStateProvider("${stack.lastIndex}:$top") {
+    holder.SaveableStateProvider(top) {
         Box(Modifier.fillMaxSize()) {
-            when (val d = Dest.decode(top)) {
+            when (val d = Dest.decode(top.substringAfter(':'))) {
                 Dest.Home -> HomeScreen(
                     vm,
                     onMode = { push(Dest.Setup(it, SetupEntry.HOME)) },
@@ -96,7 +105,7 @@ fun AppNav(vm: TimerViewModel) {
                 is Dest.Setup -> SetupScreen(
                     vm, d.mode, d.entry,
                     onExit = ::pop,
-                    onOpenDrillEditor = { push(Dest.Drill) },
+                    onOpenDrillEditor = { id -> push(Dest.Drill(id)) },
                     onStarted = {
                         resetTo(Dest.Timer)
                         vm.start()
@@ -108,8 +117,9 @@ fun AppNav(vm: TimerViewModel) {
                     onReview = { push(Dest.Review(it)) },
                     onChangeDrill = { push(Dest.Setup(vm.settings.value.fireMode, SetupEntry.CHANGE_DRILL)) },
                     onOpenHistory = { push(Dest.History) },
+                    onOpenSettings = { push(Dest.Settings) },
                 )
-                Dest.Drill -> DrillScreen(vm, onBack = ::pop)
+                is Dest.Drill -> DrillScreen(vm, d.drillId, onBack = ::pop)
                 Dest.Settings -> SettingsScreen(vm, onBack = ::pop)
                 Dest.History -> HistoryScreen(vm, onBack = ::pop, onOpen = { push(Dest.Review(it)) })
                 is Dest.Review -> ReviewScreen(vm, d.sessionId, onBack = ::pop, onAnalyzeVideo = { push(Dest.Video(it)) })

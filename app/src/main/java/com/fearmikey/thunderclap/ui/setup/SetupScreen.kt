@@ -43,6 +43,8 @@ import com.fearmikey.thunderclap.core.SetupFlow
 import com.fearmikey.thunderclap.core.SetupStep
 import com.fearmikey.thunderclap.timer.TimerViewModel
 import com.fearmikey.thunderclap.ui.components.TopBar
+import com.fearmikey.thunderclap.ui.components.rememberMicPermission
+import com.fearmikey.thunderclap.ui.drill.QuickParDialog
 import com.fearmikey.thunderclap.ui.theme.Tc
 import kotlin.math.roundToInt
 
@@ -59,7 +61,7 @@ fun SetupScreen(
     mode: FireMode,
     entry: SetupEntry,
     onExit: () -> Unit,
-    onOpenDrillEditor: () -> Unit,
+    onOpenDrillEditor: (String?) -> Unit,
     onStarted: () -> Unit,
 ) {
     val settings by vm.settings.collectAsStateWithLifecycle()
@@ -93,20 +95,13 @@ fun SetupScreen(
     // ---- microphone ----
     fun micOk() = MicSources.hasPermission(context) || (settings.debugFileMic && MicSources.isDebuggable(context))
     var micAllowed by rememberSaveable { mutableStateOf(micOk()) }
-    var showRationale by rememberSaveable { mutableStateOf(false) }
     var askedMic by rememberSaveable { mutableStateOf(false) }
-    var startAfterGrant by rememberSaveable { mutableStateOf(false) }
     val start = {
         vm.completeSetup(mode)
         onStarted()
     }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        micAllowed = granted || micOk()
-        if (startAfterGrant) {
-            startAfterGrant = false
-            if (granted) start() else Toast.makeText(context, resources.getString(R.string.mic_denied), Toast.LENGTH_LONG).show()
-        }
-    }
+    val mic = rememberMicPermission(onResult = { granted -> micAllowed = granted || micOk() })
+    val allowMic = { mic.request(onGranted = { micAllowed = true }) }
     LifecycleResumeEffect(settings.debugFileMic) {
         micAllowed = micOk()
         onPauseOrDispose { }
@@ -117,6 +112,9 @@ fun SetupScreen(
     var calSens by rememberSaveable { mutableStateOf<Int?>(null) } // HEAR result
     var clickDb by rememberSaveable { mutableStateOf<Int?>(null) } // MODE test click
     var modeWalked by rememberSaveable { mutableStateOf(false) }
+    var hearSkipped by rememberSaveable { mutableStateOf(false) } // "Do this later": nothing calibrated
+    var parFor by rememberSaveable { mutableStateOf<String?>(null) } // quick par editor for this drill id
+    val testPlaying by vm.testBeepPlaying.collectAsStateWithLifecycle()
     LaunchedEffect(flow.step) { if (flow.step == SetupStep.MODE) modeWalked = true }
 
     // The level monitor runs while HEAR is calibrating or MODE tests the click.
@@ -143,33 +141,20 @@ fun SetupScreen(
         }
     }
 
-    if (showRationale) {
-        AlertDialog(
-            onDismissRequest = { showRationale = false; startAfterGrant = false },
-            icon = { Icon(Icons.Rounded.Mic, null) },
-            title = { Text(stringResource(R.string.mic_rationale_title)) },
-            text = { Text(stringResource(R.string.mic_rationale_body)) },
-            confirmButton = {
-                TextButton({ showRationale = false; permission.launch(Manifest.permission.RECORD_AUDIO) }) {
-                    Text(stringResource(R.string.mic_rationale_allow))
-                }
-            },
-            dismissButton = { TextButton({ showRationale = false; startAfterGrant = false }) { Text(stringResource(R.string.action_cancel)) } },
-            containerColor = Tc.Surface2,
-        )
-    }
-    // Live fire asks for the microphone on HEAR, with the rationale first.
+    // Live fire asks for the microphone on HEAR, with the rationale first (not when Android stopped asking:
+    // the card's Allow button then leads to the app settings).
     LaunchedEffect(step, micAllowed) {
         if (step == SetupStep.HEAR && !micAllowed && !askedMic) {
             askedMic = true
-            showRationale = true
+            if (!mic.blocked()) allowMic()
         }
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         TopBar(
             stringResource(if (mode == FireMode.LIVE) R.string.setup_live_title else R.string.setup_dry_title),
-            onBack = onExit,
+            // After Edit/Calibrate on GO the arrow goes back to GO, like system Back.
+            onBack = { if (flow.returnToGo) flow.back()?.let(::go) else onExit() },
         ) {
             if (step == SetupStep.GO && settings.setupDone(mode)) {
                 TextButton({ go(flow.restart(settings.drySafetyChecklist)) }) {
@@ -177,7 +162,7 @@ fun SetupScreen(
                 }
             }
         }
-        Stepper(flow.stepperSteps(settings.drySafetyChecklist), step, mode)
+        Stepper(flow.stepperSteps(settings.drySafetyChecklist), step, mode, skipped = if (hearSkipped) setOf(SetupStep.HEAR) else emptySet())
         Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)) {
             when (step) {
                 SetupStep.SAFETY -> SafetyStep(checks, settings.dryOver) { bit -> checks = checks xor bit }
@@ -185,7 +170,7 @@ fun SetupScreen(
                     settings = settings, meter = meter, micAllowed = micAllowed, listening = listening,
                     heard = calSens?.let { 3 } ?: peaks.size.coerceAtMost(3), calSens = calSens,
                     onPreset = vm::setLivePreset,
-                    onAllowMic = { permission.launch(Manifest.permission.RECORD_AUDIO) },
+                    onAllowMic = allowMic,
                     onStartOver = { calSens = null; vm.levelMonitor.resetHits() },
                 )
                 SetupStep.MODE -> ModeStep(
@@ -193,7 +178,7 @@ fun SetupScreen(
                     onClick = { on -> vm.updateDrill { it.copy(clickDetection = on) } },
                     onAutoRepeat = { on -> vm.updateDrill { it.copy(autoRepeat = on) } },
                     onRest = { ms -> vm.updateDrill { it.copy(restMs = ms) } },
-                    onAllowMic = { permission.launch(Manifest.permission.RECORD_AUDIO) },
+                    onAllowMic = allowMic,
                 )
                 SetupStep.DRILL -> DrillStep(
                     mode = mode, drills = drills, selectedId = drill.id,
@@ -203,17 +188,31 @@ fun SetupScreen(
                             vm.selectDrill(id) { it.copy(clickDetection = cur.clickDetection, autoRepeat = cur.autoRepeat, restMs = cur.restMs) }
                         } else vm.selectDrill(id)
                     },
-                    onBuildOwn = onOpenDrillEditor,
+                    onEditPar = { id -> parFor = id },
+                    onEditDrill = { onOpenDrillEditor(drill.id) },
+                    onBuildOwn = { onOpenDrillEditor(null) },
                 )
-                SetupStep.GO -> GoStep(
-                    mode = mode, drill = drill, settings = settings,
-                    showTip = !settings.setupDone(mode),
-                    onEditDrill = { go(flow.edit(SetupStep.DRILL)) },
-                    onTestBeep = vm::testBeep,
-                    onStart = {
-                        if (vm.needsMicPermission()) { startAfterGrant = true; showRationale = true } else start()
-                    },
-                )
+                SetupStep.GO -> {
+                    val vol by rememberMediaVolume(vm::mediaVolume)
+                    GoStep(
+                        mode = mode, drill = drill, settings = settings,
+                        showTip = !settings.setupDone(mode),
+                        testPlaying = testPlaying,
+                        mediaVolume = vol,
+                        onEditDrill = { go(flow.edit(SetupStep.DRILL)) },
+                        onEditPar = { parFor = drill.id },
+                        onCalibrate = { hearSkipped = false; go(flow.edit(SetupStep.HEAR)) },
+                        onTestBeep = vm::testBeep,
+                        onStart = {
+                            when {
+                                // Par beeps only with no par: ask for the par instead of starting a rep that never ends.
+                                drill.needsPar -> parFor = drill.id
+                                vm.needsMicPermission() -> mic.request(onGranted = { micAllowed = true; start() })
+                                else -> start()
+                            }
+                        },
+                    )
+                }
             }
         }
         val back = if (flow.isFirst) null else stringResource(R.string.action_back)
@@ -227,23 +226,31 @@ fun SetupScreen(
             }
             SetupStep.HEAR -> {
                 val heard = calSens?.let { 3 } ?: peaks.size.coerceAtMost(3)
-                SetupBottomBar(
-                    mode,
-                    when {
-                        heard >= 3 -> stringResource(R.string.action_next)
-                        heard == 0 -> stringResource(R.string.hear_fire_three)
-                        else -> pluralStringResource(R.plurals.hear_fire_more, 3 - heard, 3 - heard)
-                    },
-                    enabled = heard >= 3,
-                    onCta = { calSens?.let { vm.setCalibratedSensitivity(FireMode.LIVE, it) }; go(flow.next()) },
-                    ghost = stringResource(R.string.action_skip), onGhost = { go(flow.next()) },
-                )
+                if (heard >= 3) {
+                    SetupBottomBar(
+                        mode, stringResource(R.string.action_next), enabled = true,
+                        onCta = { calSens?.let { vm.setCalibratedSensitivity(FireMode.LIVE, it) }; hearSkipped = false; go(flow.next()) },
+                    )
+                } else {
+                    HearBottomBar(
+                        status = if (heard == 0) stringResource(R.string.hear_fire_three) else pluralStringResource(R.plurals.hear_fire_more, 3 - heard, 3 - heard),
+                        listening = listening && meter.running,
+                        later = stringResource(R.string.hear_later),
+                        onLater = { hearSkipped = true; go(flow.next()) },
+                    )
+                }
             }
             SetupStep.MODE, SetupStep.DRILL -> SetupBottomBar(
                 mode, stringResource(R.string.action_next), enabled = true, onCta = { go(flow.next()) },
                 ghost = back, onGhost = { flow.back()?.let(::go) },
             )
             SetupStep.GO -> Unit
+        }
+    }
+    parFor?.let { id ->
+        drills.firstOrNull { it.id == id }?.let { d ->
+            // The stored drill keeps its own fire mode; the setup's mode decides whether it listens.
+            QuickParDialog(d.copy(fireMode = mode), onDismiss = { parFor = null }, onSet = { ms -> vm.setPar(id, ms) })
         }
     }
 }

@@ -33,7 +33,7 @@
     <string name="step_drill">DRILL</string>
     <string name="step_go">GO</string>
     <string name="cd_step_done">%1$s done</string>
-    <string name="action_skip">Skip</string>
+    <string name="cd_step_skipped">%1$s skipped</string>
     <string name="action_next">NEXT</string>
     <string name="change_setup">Change setup</string>
 
@@ -47,18 +47,20 @@
     <string name="hear_where">Where are you shooting?</string>
     <string name="hear_outdoor_sub">Open bay</string>
     <string name="hear_indoor_sub">Echoes, lanes</string>
-    <string name="hear_fire_three">FIRE 3 SHOTS</string>
+    <string name="hear_fire_three">WAITING FOR 3 SHOTS</string>
     <plurals name="hear_fire_more">
-        <item quantity="one">FIRE ONE MORE</item>
-        <item quantity="other">FIRE %d MORE</item>
+        <item quantity="one">WAITING FOR ONE MORE</item>
+        <item quantity="other">WAITING FOR %d MORE</item>
     </plurals>
+    <string name="hear_later">Do this later</string>
+    <string name="hear_later_note">Not at the range? Do this later: %1$s sensitivity %2$d/10 is used until you calibrate. GO and Beep &amp; detection both offer Calibrate.</string>
     <string name="hear_no_mic_title">Microphone is off</string>
-    <string name="hear_no_mic_body">Live fire needs the microphone to hear your shots. Without it the timer only beeps: no shot times, no splits. Allow it, or tap Skip to set up the drill anyway.</string>
+    <string name="hear_no_mic_body">Live fire needs the microphone to hear your shots. Without it the timer only beeps: no shot times, no splits. Allow it, or tap Do this later to set up the drill anyway.</string>
     <string name="mic_failed_meter">The microphone could not be opened.</string>
 
     <!-- DRILL (g3) -->
     <string name="drill_step_title">Pick a drill</string>
-    <string name="drill_step_sub">Par time is your goal. You can change any of it later.</string>
+    <string name="drill_step_sub">Par time is your goal: tap it on a card to change it.</string>
     <string name="drill_no_par_value" translatable="false">—</string>
     <string name="drill_desc_bill">Draw and fire 6 rounds on one target at 7 yd.</string>
     <string name="drill_desc_fast">2 to the head box, reload, 4 to the body.</string>
@@ -77,6 +79,7 @@
     <string name="tag_reload">RELOAD</string>
     <string name="tag_auto_reps">AUTO REPS</string>
     <string name="drill_build_own">Build your own drill</string>
+    <string name="drill_edit_selected">Edit %1$s</string>
 
     <!-- GO (g4) -->
     <string name="go_title">Ready on the line</string>
@@ -88,11 +91,15 @@
     <string name="go_row_reps">Reps</string>
     <string name="go_edit">Edit</string>
     <string name="go_test">Test</string>
+    <string name="go_test_playing">Playing</string>
+    <string name="go_change">Change</string>
+    <string name="go_calibrate">Calibrate</string>
     <string name="go_par_value">%1$s s</string>
     <string name="go_par_none">None</string>
     <string name="go_beep_value">%1$s · %2$d%%</string>
     <string name="go_calibrated">%1$s · calibrated %2$d/10</string>
     <string name="go_sensitivity">%1$s · sensitivity %2$d/10</string>
+    <string name="go_sensitivity_short">%1$s · %2$d/10</string>
     <string name="go_click_detection">Click detection</string>
     <string name="go_par_only">Par beeps only</string>
     <string name="go_reps_auto">Auto-repeat · %1$d s rest</string>
@@ -101,11 +108,13 @@
     <string name="go_hint_em">wait for the beep</string>
     <string name="go_hint_tail">.</string>
     <plurals name="go_stops_after_shots">
-        <item quantity="one">The timer stops after %d shot.</item>
-        <item quantity="other">The timer stops after %d shots.</item>
+        <item quantity="one">The timer stops after %d shot, or by itself if it hears nothing.</item>
+        <item quantity="other">The timer stops after %d shots, or by itself if it hears nothing.</item>
     </plurals>
     <string name="go_stops_after_silence">The timer stops after %1$d s of silence.</string>
     <string name="go_stops_after_par">Each rep ends at the last par beep.</string>
+    <string name="go_stops_needs_par">Set a par first: each rep ends at the par beep.</string>
+    <string name="go_par_needed">Par beeps only needs a par: each rep ends at the par beep. Set one above, or pick Detect the trigger click.</string>
     <string name="go_tip">Next time, Quick start on the home screen skips straight here.</string>
 
     <!-- SAFETY (g5) -->
@@ -145,12 +154,16 @@
     <string name="par_set_toast">Par set to %1$s</string>
     <string name="what_next">What next?</string>
     <string name="next_run_again">Run it again</string>
+    <string name="next_resume">Resume</string>
     <string name="next_see_splits">See splits</string>
     <string name="next_change_drill">Change drill</string>
     <string name="next_end_session">End session</string>
     <string name="stop_confirm_title">Stop this string?</string>
-    <string name="stop_confirm_body">Shots heard so far are kept.</string>
+    <string name="stop_confirm_body">The string so far is kept in History. Your session carries on next time.</string>
     <string name="stop_confirm_stop">Stop</string>
+    <string name="stop_confirm_title_dry">End dry fire?</string>
+    <string name="stop_confirm_body_dry">Leaving ends this dry-fire session. The rep in progress stops; finished reps are kept in History.</string>
+    <string name="stop_confirm_end_dry">End session</string>
     <string name="stop_confirm_keep">Keep going</string>
     <string name="dry_over_title">Dry fire is over</string>
     <string name="dry_over_body">Dry fire is over. Say it out loud before you reload.</string>

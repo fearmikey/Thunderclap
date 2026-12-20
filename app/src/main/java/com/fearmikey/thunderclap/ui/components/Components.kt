@@ -398,6 +398,8 @@ fun StringTimeline(
     parLabel: String?,
     modifier: Modifier = Modifier,
     firstShotLabel: String? = null,
+    /** Par beeps before the last one (multi-par drills): thinner lines without a label. */
+    earlierParsMs: List<Long> = emptyList(),
 ) {
     val scale = maxOf(parMs ?: 0L, shotsMs.lastOrNull() ?: 0L, fillMs, 1_000L) * 1.04f
     Box(modifier.fillMaxWidth().height(46.dp)) {
@@ -412,6 +414,10 @@ fun StringTimeline(
                     Brush.horizontalGradient(listOf(Tc.Live, Tc.LiveBright), 0f, fx.coerceAtLeast(1f)),
                     Offset(0f, railY), Size(fx, rail), CornerRadius(rail / 2),
                 )
+            }
+            for (p in earlierParsMs) {
+                val px = x(p)
+                drawLine(Tc.Good.copy(alpha = 0.7f), Offset(px, 8.dp.toPx()), Offset(px, 32.dp.toPx()), strokeWidth = 1.5.dp.toPx())
             }
             if (parMs != null) {
                 val px = x(parMs)

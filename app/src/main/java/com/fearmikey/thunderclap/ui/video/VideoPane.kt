@@ -105,6 +105,8 @@ data class PaneArgs(
     val fill: Boolean = false,
     /** Shows the fullscreen button in the controls bar. */
     val onFullscreen: (() -> Unit)? = null,
+    /** Centered note over the video (the preview is stopped while an export renders). */
+    val caption: String? = null,
 )
 
 /**
@@ -125,16 +127,35 @@ fun VideoPane(
     score: Scorecard? = null,
     fill: Boolean = false,
     onFullscreen: (() -> Unit)? = null,
+    caption: String? = null,
 ) {
     val context = LocalContext.current
     val renderer = remember(context) { HudRenderer(HudLabels.from(context)) }
-    // Moving the pane to the other screen re-attaches its TextureView; a paused player may then
-    // show a stale frame, so seek in place once the view is back (seen on the emulator).
+    // Moving the pane to the other screen (or rotating) gives it a new TextureView; a paused player
+    // shows nothing there until it renders a frame again, so seek in place once the view is back
+    // (seen on the emulator), and again when the new surface reports its size.
+    fun showFrame() {
+        if (player.isPlaying) return
+        // At the very end (ended, or past the last frame when the audio runs longer) a seek in place
+        // renders nothing: rotating fullscreen there left the picture black. Step back to the last frame.
+        val lastFrame = (if (durationMs > 1) durationMs else player.duration) - END_STEP_BACK_MS
+        val at = player.currentPosition
+        player.seekTo(if (player.playbackState == Player.STATE_ENDED || (lastFrame > 0 && at > lastFrame)) lastFrame.coerceAtLeast(0) else at)
+    }
     LaunchedEffect(showControls, fill) {
         repeat(2) {
             delay(600)
-            if (!player.isPlaying) player.seekTo(player.currentPosition)
+            showFrame()
         }
+    }
+    DisposableEffect(player) {
+        val l = object : Player.Listener {
+            override fun onSurfaceSizeChanged(width: Int, height: Int) {
+                if (width > 0 && height > 0) showFrame()
+            }
+        }
+        player.addListener(l)
+        onDispose { player.removeListener(l) }
     }
     val frame = if (fill) modifier.fillMaxSize() else modifier.fillMaxWidth().aspectRatio(16f / 9f)
     Box(frame.background(Color.Black), contentAlignment = Alignment.Center) {
@@ -146,6 +167,12 @@ fun VideoPane(
                     renderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), string, pos - (beepMs ?: 0), style, beepMs != null, score)
                 }
             }
+        }
+        if (caption != null) {
+            Text(
+                caption, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 10.dp, vertical = 6.dp),
+            )
         }
         if (showControls) {
             Row(
@@ -187,3 +214,6 @@ fun VideoPane(
         }
     }
 }
+
+/** How far before the end a paused, finished player is put back so its view shows the last frame. */
+private const val END_STEP_BACK_MS = 100L

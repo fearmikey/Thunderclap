@@ -1,8 +1,11 @@
 package com.fearmikey.thunderclap.ui.timer
 
 import android.Manifest
+import android.annotation.SuppressLint
+import android.content.pm.ActivityInfo
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -30,8 +33,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ListAlt
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.HearingDisabled
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -49,12 +57,14 @@ import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -90,6 +100,7 @@ import com.fearmikey.thunderclap.core.Drill
 import com.fearmikey.thunderclap.core.FireMode
 import com.fearmikey.thunderclap.core.ParSuggest
 import com.fearmikey.thunderclap.core.ParSuggestion
+import com.fearmikey.thunderclap.core.ParText
 import com.fearmikey.thunderclap.core.Phase
 import com.fearmikey.thunderclap.core.ShotString
 import com.fearmikey.thunderclap.core.StartMode
@@ -111,6 +122,8 @@ import com.fearmikey.thunderclap.ui.components.StringTimeline
 import com.fearmikey.thunderclap.ui.components.TcCard
 import com.fearmikey.thunderclap.ui.components.TcText
 import com.fearmikey.thunderclap.ui.components.TcTint
+import com.fearmikey.thunderclap.ui.components.rememberMicPermission
+import com.fearmikey.thunderclap.ui.drill.QuickParDialog
 import com.fearmikey.thunderclap.ui.setup.DryOverDialog
 import com.fearmikey.thunderclap.ui.setup.SmallButton
 import com.fearmikey.thunderclap.ui.setup.StopConfirmDialog
@@ -131,13 +144,21 @@ fun TimerScreen(
     onReview: (String) -> Unit,
     onChangeDrill: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val snap by vm.snapshot.collectAsStateWithLifecycle()
     val drill by vm.drill.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val session by vm.currentSession.collectAsStateWithLifecycle()
+    val paused by vm.paused.collectAsStateWithLifecycle()
+    val pausedByNothingHeard by vm.pausedByNothingHeard.collectAsStateWithLifecycle()
+    val leftScreen by vm.stoppedWhenLeft.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resources = LocalResources.current
+
+    // Portrait only: the big digits, splits and buttons need the height, and a phone on a belt or bench
+    // shouldn't relayout mid-string when it tips over. Restored when the screen closes (not on recreation).
+    LockPortrait()
 
     // Keep the screen on while a string (or the auto-repeat rest) is running.
     val view = LocalView.current
@@ -149,29 +170,20 @@ fun TimerScreen(
         if (snap.micFailed) Toast.makeText(context, resources.getString(R.string.mic_failed), Toast.LENGTH_LONG).show()
     }
 
-    var showRationale by rememberSaveable { mutableStateOf(false) }
     var confirmStop by rememberSaveable { mutableStateOf(false) }
     var dryOver by rememberSaveable { mutableStateOf(false) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) vm.start()
-        else Toast.makeText(context, resources.getString(R.string.mic_denied), Toast.LENGTH_LONG).show()
+    var editPar by rememberSaveable { mutableStateOf(false) }
+    val mic = rememberMicPermission()
+    /** Par-only dry fire needs a par to end each rep: ask for one instead of starting a rep that never ends. */
+    val needsPar = {
+        val missing = drill.needsPar
+        if (missing) {
+            Toast.makeText(context, resources.getString(R.string.par_needed_toast), Toast.LENGTH_LONG).show()
+            editPar = true
+        }
+        missing
     }
-    val start = { if (vm.needsMicPermission()) showRationale = true else vm.start() }
-    if (showRationale) {
-        AlertDialog(
-            onDismissRequest = { showRationale = false },
-            icon = { Icon(Icons.Rounded.Mic, null) },
-            title = { Text(stringResource(R.string.mic_rationale_title)) },
-            text = { Text(stringResource(R.string.mic_rationale_body)) },
-            confirmButton = {
-                TextButton({ showRationale = false; permission.launch(Manifest.permission.RECORD_AUDIO) }) {
-                    Text(stringResource(R.string.mic_rationale_allow))
-                }
-            },
-            dismissButton = { TextButton({ showRationale = false }) { Text(stringResource(R.string.action_cancel)) } },
-            containerColor = Tc.Surface2,
-        )
-    }
+    val start = { if (!needsPar()) { if (vm.needsMicPermission()) mic.request(onGranted = vm::start) else vm.start() } }
 
     val dry = drill.fireMode == FireMode.DRY
     /** End session: a new session starts next time; dry fire reminds you to say it's over. */
@@ -181,21 +193,26 @@ fun TimerScreen(
     }
     /** Back: live keeps the session (Quick start continues it); leaving dry fire ends it. */
     val leave = { if (dry) endSession() else onHome() }
-    BackHandler { if (snap.active) confirmStop = true else leave() }
+    val back = { if (snap.active) confirmStop = true else leave() }
+    BackHandler { back() }
+    // The string (or rep) can end by itself behind the dialog: then there is nothing left to stop.
+    LaunchedEffect(snap.active) { if (!snap.active) confirmStop = false }
     if (confirmStop) {
         StopConfirmDialog(
-            onStop = { confirmStop = false; vm.stop(); leave() },
+            dry = dry,
+            onStop = { confirmStop = false; if (dry) endSession() else { vm.stop(); onHome() } },
             onKeep = { confirmStop = false },
         )
     }
     if (dryOver) DryOverDialog(settings.dryOver) { dryOver = false; onHome() }
+    if (editPar) QuickParDialog(drill, onDismiss = { editPar = false }, onSet = { ms -> vm.setPar(drill.id, ms) })
 
     val running = snap.timer.phase == Phase.DELAY || snap.timer.phase == Phase.RUNNING
     val presetName = presetLabel(settings.preset(drill.fireMode))
     val mine = session?.takeIf { it.drillId == drill.id && it.fireMode == drill.fireMode }
     val suggestion = if (snap.active) null else mine?.let { s -> ParSuggest.of(s.strings.map { it.string.totalMs }, drill.parTimesMs.lastOrNull()) }
     val actions = NextActions(
-        runAgain = start,
+        runAgain = if (dry && paused) ({ if (!needsPar()) vm.nextRep() }) else start,
         seeSplits = { mine?.let { onReview(it.id) } ?: onOpenHistory() },
         changeDrill = onChangeDrill,
         endSession = endSession,
@@ -204,25 +221,68 @@ fun TimerScreen(
         vm.setLastPar(ms)
         Toast.makeText(context, resources.getString(R.string.par_set_toast, TimeFormat.seconds(ms)), Toast.LENGTH_SHORT).show()
     }
+    /** "Adjust sensitivity" from the not-hearing hint: stop what runs (nothing was heard) and open Beep & detection. */
+    val adjustSensitivity = {
+        if (snap.active) { if (dry) vm.pause() else vm.stopForLeaving() }
+        onOpenSettings()
+    }
+    val showHint = snap.timer.showNoShotHint(snap.nowMs, drill)
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-        AppBar(drill, running = snap.active, listening = snap.listening)
+        AppBar(
+            drill, running = snap.active, listening = snap.listening,
+            onBack = back,
+            onDrill = if (snap.active) null else onChangeDrill,
+            onHistory = if (snap.active) null else onOpenHistory,
+        )
+        if (!snap.active) ParBar(drill, onEdit = { editPar = true })
+        if (leftScreen && !snap.active) Notice(stringResource(if (dry) R.string.left_screen_paused else R.string.left_screen_stopped))
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
-                dry -> DryContent(drill, snap, mine, settings.detection(FireMode.DRY).sensitivity, suggestion, onSetPar, actions)
-                running -> RunningContent(drill, snap, presetName, settings.detection(FireMode.LIVE).thresholdDbfs)
-                else -> ResultContent(drill, snap, mine, suggestion, onSetPar, actions)
+                dry -> DryContent(
+                    drill, snap, mine, settings.detection(FireMode.DRY).sensitivity, suggestion, onSetPar, actions,
+                    paused = paused, pausedByNothingHeard = pausedByNothingHeard, showHint = showHint, onAdjust = adjustSensitivity,
+                )
+                running -> RunningContent(drill, snap, presetName, settings.detection(FireMode.LIVE).thresholdDbfs, showHint, adjustSensitivity)
+                else -> ResultContent(drill, snap, mine, suggestion, onSetPar, actions, adjustSensitivity)
             }
         }
         BottomActions(
             dry = dry,
             phase = snap.timer.phase,
             hasStrings = !mine?.strings.isNullOrEmpty(),
+            paused = paused,
             onStart = start,
             onStop = vm::stop,
+            onPause = vm::pause,
             onEnd = endSession,
-            onNextRep = { if (vm.needsMicPermission()) showRationale = true else vm.nextRep() },
+            onNextRep = {
+                if (!needsPar()) { if (vm.needsMicPermission()) mic.request(onGranted = vm::nextRep) else vm.nextRep() }
+            },
         )
+    }
+}
+
+/**
+ * Keeps the timer screen in portrait while it is shown and restores the previous orientation when it
+ * closes (not when the activity is only recreated). A deliberate lock: the running clock, splits and the
+ * big STOP need the height, and the layout must not jump when a phone on a belt or bench tips over.
+ */
+@SuppressLint("SourceLockedOrientationActivity")
+@Composable
+private fun LockPortrait() {
+    val activity = LocalActivity.current
+    var originalOrientation by rememberSaveable { mutableIntStateOf(Int.MIN_VALUE) }
+    DisposableEffect(activity) {
+        if (activity != null) {
+            if (originalOrientation == Int.MIN_VALUE) originalOrientation = activity.requestedOrientation
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        }
+        onDispose {
+            if (activity != null && !activity.isChangingConfigurations && originalOrientation != Int.MIN_VALUE) {
+                activity.requestedOrientation = originalOrientation
+            }
+        }
     }
 }
 
@@ -261,30 +321,92 @@ private fun Brand(compact: Boolean) {
 }
 
 @Composable
-private fun AppBar(d: Drill, running: Boolean, listening: Boolean) {
+private fun AppBar(d: Drill, running: Boolean, listening: Boolean, onBack: () -> Unit, onDrill: (() -> Unit)?, onHistory: (() -> Unit)?) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // The mockups are 412 dp wide; on narrower phones the brand gets tighter.
         val compact = maxWidth < 400.dp
         Row(
-            Modifier.fillMaxWidth().height(56.dp).padding(start = if (compact) 14.dp else 20.dp, end = if (compact) 10.dp else 12.dp),
+            Modifier.fillMaxWidth().height(56.dp).padding(start = 2.dp, end = if (compact) 6.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 6.dp),
         ) {
-            Brand(compact)
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back), tint = Tc.Ink) }
+            // Narrow phones between strings: the drill pill and History need the room more than the brand.
+            if (!compact || onHistory == null) Brand(compact)
             val live = d.fireMode == FireMode.LIVE
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
             if (running && live) {
                 if (listening) Pill(stringResource(R.string.pill_listening), Tc.Live, TcTint.Live, icon = Icons.Rounded.Mic)
                 else Pill(stringResource(R.string.pill_par_only), Tc.Muted, Tc.Surface2)
             } else {
-                // "LIVE · BILL DRILL": the mode picked on the home screen and the drill.
+                // "LIVE · BILL DRILL": the mode picked on the home screen and the drill; tap it to change the drill.
                 val text = stringResource(R.string.mode_pill, stringResource(if (live) R.string.mode_live else R.string.mode_dry), d.name.uppercase())
                 Pill(
                     text, if (live) Tc.Live else Tc.Dry, if (live) TcTint.Live else TcTint.Dry,
                     icon = if (live) Icons.Rounded.LocalFireDepartment else Icons.Rounded.AcUnit,
+                    modifier = if (onDrill != null) Modifier.clip(RoundedCornerShape(8.dp)).clickable(
+                        role = Role.Button, onClickLabel = stringResource(R.string.next_change_drill), onClick = onDrill,
+                    ) else Modifier,
                 )
             }
             }
+            if (onHistory != null) {
+                IconButton(onClick = onHistory) { Icon(Icons.Rounded.History, stringResource(R.string.cd_history), tint = Tc.Ink) }
+            }
+        }
+    }
+}
+
+/** Between strings: the par, one tap from an editor (the par button on a hardware timer). */
+@Composable
+private fun ParBar(d: Drill, onEdit: () -> Unit) {
+    val par = d.parTimesMs.lastOrNull()
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        val shape = RoundedCornerShape(10.dp)
+        Row(
+            Modifier.clip(shape).background(Tc.Surface1).border(1.dp, Tc.Line, shape)
+                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.cd_edit_par), onClick = onEdit)
+                .padding(start = 12.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SectionLabel(stringResource(R.string.go_row_par).uppercase())
+            Text(
+                par?.let { stringResource(R.string.go_par_value, ParText.of(d.parTimesMs)) } ?: stringResource(R.string.go_par_none),
+                style = Digits.style(18), color = if (par != null) Tc.Good else Tc.Muted,
+            )
+            Icon(Icons.Rounded.Edit, null, Modifier.size(16.dp), tint = Tc.Muted)
+        }
+    }
+}
+
+/** One-line note under the top bar (e.g. stopped because the app left the screen). */
+@Composable
+private fun Notice(text: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).clip(RoundedCornerShape(12.dp)).background(Tc.Surface2)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(Icons.Rounded.Info, null, Modifier.size(18.dp), tint = Tc.Muted)
+        Text(text, fontSize = 13.sp, lineHeight = 18.sp, color = Tc.Ink)
+    }
+}
+
+/** "Not hearing your shots?" with the way to sensitivity and calibration. */
+@Composable
+private fun NotHearingCard(title: String, body: String, accent: Color, onAdjust: () -> Unit, modifier: Modifier = Modifier) {
+    TcCard(modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Rounded.HearingDisabled, null, tint = accent)
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Tc.Ink)
+                Text(body, fontSize = 13.sp, lineHeight = 18.sp, color = Tc.Muted, modifier = Modifier.padding(top = 2.dp))
+            }
+        }
+        Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp), contentAlignment = Alignment.CenterEnd) {
+            SmallButton(stringResource(R.string.hint_adjust), onAdjust)
         }
     }
 }
@@ -300,10 +422,9 @@ fun drillSummary(d: Drill): androidx.compose.ui.text.AnnotatedString {
         StartMode.FIXED -> stringResource(R.string.drill_start_fixed, Fmt.delay(d.fixedDelayMs))
         StartMode.RANDOM -> Fmt.delayRange(d.randomMinMs, d.randomMaxMs).let { (a, b) -> stringResource(R.string.drill_start_random, a, b) }
     } to null
-    val par = d.parTimesMs.lastOrNull()
-    if (par != null) {
-        val full = stringResource(R.string.drill_par, TimeFormat.seconds(par))
-        val v = TimeFormat.seconds(par)
+    if (d.parTimesMs.isNotEmpty()) {
+        val v = ParText.of(d.parTimesMs)
+        val full = stringResource(R.string.drill_par, v)
         parts += full.removeSuffix(v) to v
     } else parts += stringResource(R.string.drill_no_par) to null
     if (d.autoRepeat) parts += "" to stringResource(R.string.drill_auto_repeat)
@@ -347,6 +468,7 @@ private fun ResultContent(
     suggestion: ParSuggestion?,
     onSetPar: (Long) -> Unit,
     actions: NextActions,
+    onAdjust: () -> Unit,
 ) {
     val rec = session?.strings?.lastOrNull()
     val str = rec?.string ?: ShotString(emptyList(), d.parTimesMs)
@@ -369,12 +491,19 @@ private fun ResultContent(
             Text(stringResource(R.string.rest_next_in, left.toInt()), style = TcText.rowSub.copy(color = Tc.Live), modifier = Modifier.padding(start = 4.dp))
         }
         StatsRow(str)
+        if (rec != null && rec.shotsMs.isEmpty() && d.listens && snap.timer.phase != Phase.REST) {
+            NotHearingCard(
+                stringResource(R.string.hint_none_title), stringResource(R.string.hint_none_body), Tc.Live, onAdjust,
+                Modifier.padding(top = 16.dp),
+            )
+        }
         if (suggestion != null) BestCard(suggestion, onSetPar)
         if (rec != null && snap.timer.phase != Phase.REST) WhatNext(FireMode.LIVE, actions)
         StringTimeline(
             shotsMs = str.shotsMs, parMs = str.parTimesMs.lastOrNull(), fillMs = str.totalMs ?: 0,
             beepLabel = stringResource(R.string.tl_beep),
             parLabel = str.parTimesMs.lastOrNull()?.let { stringResource(R.string.tl_par, TimeFormat.seconds(it)) },
+            earlierParsMs = str.parTimesMs.dropLast(1),
             firstShotLabel = str.firstShotMs?.let(TimeFormat::seconds),
             modifier = Modifier.padding(top = 18.dp, bottom = 4.dp, start = 2.dp, end = 2.dp),
         )
@@ -402,15 +531,15 @@ private fun BestCard(s: ParSuggestion, onSetPar: (Long) -> Unit) {
     }
 }
 
-/** "What next?" 2x2: run it again, see splits, change drill, end session. */
+/** "What next?" 2x2: run it again (Resume while paused), see splits, change drill, end session. */
 @Composable
-private fun WhatNext(mode: FireMode, a: NextActions) {
+private fun WhatNext(mode: FireMode, a: NextActions, resume: Boolean = false) {
     Text(
         stringResource(R.string.what_next), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Tc.Ink,
         modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 18.dp, bottom = 10.dp),
     )
     val items = listOf(
-        Triple(Icons.Rounded.Replay, R.string.next_run_again, a.runAgain),
+        Triple(if (resume) Icons.Rounded.PlayArrow else Icons.Rounded.Replay, if (resume) R.string.next_resume else R.string.next_run_again, a.runAgain),
         Triple(Icons.AutoMirrored.Rounded.ListAlt, R.string.next_see_splits, a.seeSplits),
         Triple(Icons.Rounded.SwapHoriz, R.string.next_change_drill, a.changeDrill),
         Triple(Icons.Rounded.Flag, R.string.next_end_session, a.endSession),
@@ -421,7 +550,7 @@ private fun WhatNext(mode: FireMode, a: NextActions) {
                 row.forEachIndexed { i, (icon, label, onClick) ->
                     TcCard(Modifier.weight(1f).clip(CardShape).clickable(role = Role.Button, onClick = onClick)) {
                         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(icon, null, tint = if (label == R.string.next_run_again) accentOf(mode) else Tc.Ink)
+                            Icon(icon, null, tint = if (label == R.string.next_run_again || label == R.string.next_resume) accentOf(mode) else Tc.Ink)
                             Text(stringResource(label), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Tc.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -499,7 +628,7 @@ private fun SplitsTable(str: ShotString, empty: Boolean) {
 }
 
 @Composable
-private fun RunningContent(d: Drill, snap: EngineSnapshot, presetName: String, thresholdDbfs: Double) {
+private fun RunningContent(d: Drill, snap: EngineSnapshot, presetName: String, thresholdDbfs: Double, showHint: Boolean, onAdjust: () -> Unit) {
     val t = snap.timer
     val str = ShotString(t.shotsMs, d.parTimesMs)
     val delay = t.phase == Phase.DELAY
@@ -521,9 +650,15 @@ private fun RunningContent(d: Drill, snap: EngineSnapshot, presetName: String, t
             shotsMs = t.shotsMs, parMs = d.parTimesMs.lastOrNull(), fillMs = snap.elapsedMs,
             beepLabel = stringResource(R.string.tl_beep),
             parLabel = d.parTimesMs.lastOrNull()?.let { stringResource(R.string.tl_par, TimeFormat.seconds(it)) },
+            earlierParsMs = d.parTimesMs.dropLast(1),
             modifier = Modifier.padding(top = 18.dp, start = 2.dp, end = 2.dp),
         )
-        Row(Modifier.fillMaxWidth().padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        val cfg = TimerConfig()
+        // Nothing heard yet: the hint takes the place of the empty "0 / 6" and "–" cards, next to the meter.
+        if (showHint) NotHearingCard(
+            stringResource(R.string.hint_title), stringResource(R.string.hint_body, ((cfg.noShotEndAt(d) ?: 0) / 1000).toInt()),
+            Tc.Live, onAdjust, Modifier.padding(top = 18.dp),
+        ) else Row(Modifier.fillMaxWidth().padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TcCard(Modifier.weight(1f)) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                     SectionLabel(stringResource(R.string.kv_shots))
@@ -563,16 +698,18 @@ private fun RunningContent(d: Drill, snap: EngineSnapshot, presetName: String, t
             }
         }
         Spacer(Modifier.weight(1f))
-        val silence = (TimerConfig().silenceTimeoutMs / 1000).toInt()
-        Text(
-            when {
-                !d.listens -> stringResource(R.string.stops_after_par)
-                d.expectedShots > 0 -> pluralStringResource(R.plurals.stops_after_shots_or_silence, d.expectedShots, d.expectedShots, silence)
-                else -> stringResource(R.string.stops_after_silence, silence)
-            },
-            style = TcText.rowSub.copy(fontSize = 14.sp), textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-        )
+        val silence = (cfg.silenceTimeoutMs / 1000).toInt()
+        if (!showHint) {
+            Text(
+                when {
+                    !d.listens -> stringResource(R.string.stops_after_par)
+                    d.expectedShots > 0 -> pluralStringResource(R.plurals.stops_after_shots_or_silence, d.expectedShots, d.expectedShots, silence)
+                    else -> stringResource(R.string.stops_after_silence, silence)
+                },
+                style = TcText.rowSub.copy(fontSize = 14.sp), textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+            )
+        }
     }
 }
 
@@ -585,6 +722,10 @@ private fun DryContent(
     suggestion: ParSuggestion?,
     onSetPar: (Long) -> Unit,
     actions: NextActions,
+    paused: Boolean,
+    pausedByNothingHeard: Boolean,
+    showHint: Boolean,
+    onAdjust: () -> Unit,
 ) {
     val t = snap.timer
     val active = t.phase == Phase.DELAY || t.phase == Phase.RUNNING
@@ -598,7 +739,10 @@ private fun DryContent(
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 10.dp, start = 4.dp).height(32.dp), verticalAlignment = Alignment.CenterVertically) {
-            SectionLabel(stringResource(R.string.rep_n, rep.coerceAtLeast(1)), Modifier.weight(1f), color = Tc.Ink)
+            SectionLabel(
+                if (paused && !snap.active) stringResource(R.string.dry_paused) else stringResource(R.string.rep_n, rep.coerceAtLeast(1)),
+                Modifier.weight(1f), color = if (paused && !snap.active) Tc.Dry else Tc.Ink,
+            )
             if (d.clickDetection) {
                 val level = stringResource(
                     when { sensitivity >= 8 -> R.string.level_high; sensitivity >= 5 -> R.string.level_medium; else -> R.string.level_low }
@@ -622,31 +766,61 @@ private fun DryContent(
                 if (r <= 0) return@Canvas
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                SectionLabel(stringResource(R.string.elapsed))
+                // The phase in words, so it reads from a few steps away: wait for the beep, rest, paused.
+                val (phaseText, phaseColor) = when {
+                    t.phase == Phase.DELAY -> stringResource(R.string.dry_wait_beep) to Tc.Dry
+                    t.phase == Phase.REST -> {
+                        val left = (((t.nextStartAtMs ?: 0) - snap.nowMs) / 1000 + 1).coerceAtLeast(0)
+                        stringResource(R.string.dry_rest_in, left.toInt()) to Tc.Dry
+                    }
+                    paused && !snap.active -> stringResource(R.string.dry_paused) to Tc.Dry
+                    else -> stringResource(R.string.elapsed) to Tc.Muted
+                }
+                SectionLabel(phaseText, color = phaseColor)
                 Text(TimeFormat.seconds(shown), style = Digits.style(104).copy(lineHeight = 96.sp), color = if (t.phase == Phase.DELAY) Tc.Dim else Tc.Ink)
                 SectionLabel(
-                    if (par != null) stringResource(R.string.par_beep_at, TimeFormat.seconds(par)) else stringResource(R.string.no_par_set),
+                    if (par != null) stringResource(R.string.par_beep_at, ParText.of(d.parTimesMs)) else stringResource(R.string.no_par_set),
                     color = Tc.Dry,
                 )
             }
         }
+        if (showHint) {
+            val endS = ((TimerConfig().noShotEndAt(d) ?: 0) / 1000).toInt()
+            NotHearingCard(
+                stringResource(R.string.hint_title_click), stringResource(R.string.hint_body_click, endS), Tc.Dry, onAdjust,
+                Modifier.padding(top = 12.dp),
+            )
+        } else if (!snap.active && d.clickDetection && reps.lastOrNull()?.shotsMs?.isEmpty() == true && (!paused || pausedByNothingHeard)) {
+            // Only about the rep that heard nothing: not after a Pause the user chose.
+            NotHearingCard(
+                stringResource(R.string.hint_none_title_click),
+                stringResource(if (pausedByNothingHeard) R.string.hint_none_body_click else R.string.hint_none_body_click_manual),
+                Tc.Dry, onAdjust, Modifier.padding(top = 12.dp),
+            )
+        }
         if (!snap.active && reps.isNotEmpty()) {
             if (suggestion != null) BestCard(suggestion, onSetPar)
-            WhatNext(FireMode.DRY, actions)
+            WhatNext(FireMode.DRY, actions, resume = paused)
         }
         Row(Modifier.fillMaxWidth().padding(top = 24.dp, start = 4.dp, end = 4.dp, bottom = 6.dp)) {
             SectionLabel(stringResource(R.string.reps_col_rep), Modifier.weight(1f))
-            SectionLabel(stringResource(R.string.reps_col_click), Modifier.padding(end = 36.dp))
+            // Par-only reps have no click time: show the par they ran with instead of a column of dashes.
+            SectionLabel(stringResource(if (d.clickDetection) R.string.reps_col_click else R.string.reps_col_par), Modifier.padding(end = 36.dp))
         }
         reps.withIndex().reversed().forEach { (i, r) ->
             RowDivider()
             val total = r.string.totalMs
+            val parOnlyRep = total == null && !d.clickDetection && r.parTimesMs.isNotEmpty()
             Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${i + 1}", Modifier.width(62.dp), fontFamily = Condensed, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Tc.Ink)
                 Text(stringResource(R.string.reps_delay, Fmt.oneDecimal(r.delayMs)), Modifier.weight(1f), fontSize = 14.sp, color = Tc.Muted)
                 Text(
-                    total?.let(TimeFormat::seconds) ?: stringResource(R.string.stat_empty),
-                    style = Digits.style(22), color = Tc.Ink, textAlign = TextAlign.End, modifier = Modifier.width(70.dp),
+                    when {
+                        total != null -> TimeFormat.seconds(total)
+                        parOnlyRep -> ParText.of(r.parTimesMs)
+                        else -> stringResource(R.string.stat_empty)
+                    },
+                    style = Digits.style(22), color = if (parOnlyRep) Tc.Muted else Tc.Ink, textAlign = TextAlign.End, modifier = Modifier.width(70.dp),
                 )
                 Box(Modifier.width(36.dp), contentAlignment = Alignment.CenterEnd) {
                     val under = r.string.underPar
@@ -664,8 +838,10 @@ private fun BottomActions(
     dry: Boolean,
     phase: Phase,
     hasStrings: Boolean,
+    paused: Boolean,
     onStart: () -> Unit,
     onStop: () -> Unit,
+    onPause: () -> Unit,
     onEnd: () -> Unit,
     onNextRep: () -> Unit,
 ) {
@@ -677,8 +853,16 @@ private fun BottomActions(
     ) {
         when {
             dry && active -> {
-                RoundAction(Icons.Rounded.Pause, stringResource(R.string.action_pause), onStop)
+                RoundAction(Icons.Rounded.Pause, stringResource(R.string.action_pause), onPause)
                 GoButton(stringResource(R.string.action_next_rep), Icons.Rounded.SkipNext, GoStyle.DRY, onNextRep, Modifier.weight(1f))
+                RoundAction(Icons.Rounded.StopCircle, stringResource(R.string.action_end), onEnd)
+            }
+            // Dry fire between reps or paused: END stays where it was, the big button resumes.
+            dry && (paused || hasStrings) -> {
+                GoButton(
+                    stringResource(if (paused) R.string.action_resume else R.string.action_next_rep),
+                    Icons.Rounded.PlayArrow, GoStyle.DRY, onNextRep, Modifier.weight(1f),
+                )
                 RoundAction(Icons.Rounded.StopCircle, stringResource(R.string.action_end), onEnd)
             }
             active -> GoButton(stringResource(R.string.action_stop), Icons.Rounded.Stop, GoStyle.STOP, onStop, Modifier.weight(1f))
@@ -695,3 +879,4 @@ private fun BottomActions(
         }
     }
 }
+

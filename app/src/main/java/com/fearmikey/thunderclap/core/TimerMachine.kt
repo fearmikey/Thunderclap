@@ -13,7 +13,19 @@ data class TimerConfig(
     val maxStringMs: Long = 120_000,
     /** Shots earlier than this after the beep are impossible (human reaction) and ignored. */
     val minReactionMs: Long = 80,
-)
+    /** A listening string with no shot yet shows the "Not hearing your shots?" hint after this long. */
+    val noShotHintMs: Long = 5_000,
+    /**
+     * A listening string that hears nothing ends by itself after this long (or 3 s after the last par
+     * beep, whichever is later) and doesn't auto-repeat; 0 = never.
+     */
+    val noShotEndMs: Long = 15_000,
+) {
+    /** When a string of [drill] that hears no shot ends by itself (ms after the beep), or null if never. */
+    fun noShotEndAt(drill: Drill): Long? =
+        if (!drill.listens || noShotEndMs <= 0) null
+        else maxOf(noShotEndMs, (drill.parTimesMs.lastOrNull() ?: 0) + silenceTimeoutMs)
+}
 
 data class TimerState(
     val phase: Phase = Phase.IDLE,
@@ -26,7 +38,13 @@ data class TimerState(
     /** REST: clock time the next auto-repeat string starts. */
     val nextStartAtMs: Long? = null,
     val stringNumber: Int = 0,
+    /** The string ended by itself because no shot (or click) was heard. */
+    val heardNothing: Boolean = false,
 ) {
+    /** True while a listening string has run [TimerConfig.noShotHintMs] without a shot. */
+    fun showNoShotHint(nowMs: Long, drill: Drill, cfg: TimerConfig = TimerConfig()): Boolean =
+        phase == Phase.RUNNING && drill.listens && shotsMs.isEmpty() && elapsedMs(nowMs) >= cfg.noShotHintMs
+
     fun elapsedMs(nowMs: Long): Long = when (phase) {
         Phase.RUNNING -> (nowMs - (beepAtMs ?: nowMs)).coerceAtLeast(0)
         Phase.DONE, Phase.REST -> shotsMs.lastOrNull() ?: 0
@@ -96,7 +114,9 @@ object TimerMachine {
         is TimerEvent.Stop ->
             when (s.phase) {
                 Phase.RUNNING -> finish(s, e.nowMs, drill.copy(autoRepeat = false))
-                Phase.DELAY, Phase.REST -> s.copy(phase = Phase.IDLE, nextStartAtMs = null) to emptyList()
+                // Stopped before its start beep: that string never began, so it doesn't take a number.
+                Phase.DELAY -> s.copy(phase = Phase.IDLE, nextStartAtMs = null, stringNumber = (s.stringNumber - 1).coerceAtLeast(0)) to emptyList()
+                Phase.REST -> s.copy(phase = Phase.IDLE, nextStartAtMs = null) to emptyList()
                 else -> s to emptyList()
             }
     }
@@ -123,7 +143,16 @@ object TimerMachine {
         // Par-only (no listening): the string ends shortly after the last par beep.
         val parOnlyDone = !drill.listens && drill.parTimesMs.isNotEmpty() && parsPlayed == drill.parTimesMs.size &&
             rel >= drill.parTimesMs.last() + 500
-        if (silent || parOnlyDone || rel >= cfg.maxStringMs) {
+        // Par-only with no par at all (the UI asks for one first): end the rep like an unheard one would,
+        // so auto reps keep cycling and the rep reaches history instead of running forever.
+        val parOnlyNoPar = drill.needsPar && cfg.noShotEndMs > 0 && rel >= cfg.noShotEndMs
+        // Nothing heard at all: end the string (no auto-repeat) so a deaf mic doesn't run forever.
+        val endAt = cfg.noShotEndAt(drill)
+        if (endAt != null && lastShot == null && parsPlayed == drill.parTimesMs.size && rel >= endAt) {
+            val (fin, fx) = finish(next.copy(heardNothing = true), now, drill.copy(autoRepeat = false))
+            return fin to (effects + fx)
+        }
+        if (silent || parOnlyDone || parOnlyNoPar || rel >= cfg.maxStringMs) {
             val (fin, fx) = finish(next, now, drill)
             next = fin; effects += fx
         }

@@ -3,7 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
     <!--
         Release builds only: drop the permissions Media3 (media3-common) merges in, so the shipped APK
-        asks for RECORD_AUDIO and nothing else. Neither is needed for local files:
+        asks only for what Thunderclap uses (RECORD_AUDIO; POST_NOTIFICATIONS + foreground service for the
+        video export). Neither of these is needed for local files:
         - ACCESS_NETWORK_STATE: NetworkTypeObserver (bandwidth estimates for streaming) catches the
           SecurityException and reports an unknown network type.
         - WAKE_LOCK: ExoPlayer only takes a wake lock after setWakeMode(), which Thunderclap never calls.

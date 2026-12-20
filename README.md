@@ -4,19 +4,19 @@ A free and open-source shot timer for Android, for live fire and dry fire.
 
 - **Guided start**: pick Live fire or Dry fire on the home screen and Thunderclap walks you through setup the first time (calibrate on 3 shots, pick a drill, start); after that, Quick start takes you straight to the line
 - **Start beep** with adjustable volume, pitch (800-4,000 Hz) and length; instant, fixed or random start delay
-- **Par times**: one or more par beeps per drill
-- **Shot detection** with presets for outdoor, indoor and dry fire, a sensitivity slider, echo rejection and a 3-shot calibration
+- **Par times**: one or more par beeps per drill; change the par with one tap on the GO screen, a drill card or the timer screen
+- **Shot detection** with presets for outdoor, indoor and dry fire, a sensitivity slider, echo rejection and a 3-shot calibration; if it hears nothing it says so after a few seconds and ends the string by itself
 - **Splits**: first shot, every split, best and average split, total, par result; edit false or missed shots; a tighter par suggested when you beat your best of the day
 - **Dry fire**: a safety checklist before every session, trigger-click detection or par-only mode, auto-repeat with rest between reps, and a "dry fire is over" confirmation at the end, said out loud or tapped (both optional)
-- **Drills**: Bill Drill, F.A.S.T., El Presidente, Mozambique, draw to first shot, or your own
+- **Drills**: Bill Drill, F.A.S.T., El Presidente, Mozambique, draw to first shot, or your own; edited built-in drills can be reset to their defaults
 - **History**: every string of a session, CSV export
-- **Video analysis**: pick a match video from your library, Thunderclap finds the timer's start beep and your shots in the audio and exports a copy with your running time and splits burned in
+- **Video analysis**: pick a match video from your library, Thunderclap finds the timer's start beep and your shots in the audio and exports a copy (720p or 1080p, trimmed to the run or the whole clip) with your running time and splits burned in. Markers that look wrong (echoes, quiet sounds after the string) are flagged so you know where to look. Your work on each clip is saved, and the export runs in the background with a progress notification
 - **Video scoring**: enter your hits (A/C/D, misses, no-shoots, procedurals, Major or Minor) and an optional official time, and the export shows your hit factor after the last shot. No timer session needed: open it straight from the home screen
 - **Full-screen playback**: watch the clip full screen with the live HUD and scrub to any shot; landscape clips turn the screen sideways
 
 No ads, no tracking, no network permission. Everything stays on your phone.
 
-Status: in development (0.1.0).
+Status: in development (0.2.0, test builds; F-Droid listing planned once the repo has been public and maintained for 3 months).
 
 ## Build
 

@@ -78,9 +78,35 @@ data class WaveWindow(val startMs: Long, val spanMs: Long) {
         return WaveWindow(start, span).clamped(durationMs)
     }
 
+    /**
+     * Where the zoom buttons zoom around: the selected marker when it is in view, else the playhead
+     * when it is in view, else the middle of the window (zooming around a playhead parked at 0:00
+     * jumped the view to the start of the clip).
+     */
+    fun zoomAnchor(selectedMs: Long?, playheadMs: Long): Long = when {
+        selectedMs != null && contains(selectedMs) -> selectedMs
+        contains(playheadMs) -> playheadMs
+        else -> startMs + spanMs / 2
+    }
+
     /** Scrolls so [tMs] is visible again (it lands 10% from the left edge). */
     fun following(tMs: Long, durationMs: Long): WaveWindow =
         if (contains(tMs)) this else WaveWindow(tMs - spanMs / 10, spanMs).clamped(durationMs)
+
+    /** A jump (split chip, selected marker) outside the window centers it; inside, nothing moves. */
+    fun showing(tMs: Long, durationMs: Long): WaveWindow =
+        if (tMs in startMs + spanMs / 20 until endMs - spanMs / 20) this
+        else WaveWindow(tMs - spanMs / 2, spanMs).clamped(durationMs)
+
+    /** Pans by [dxPx] of a [widthPx] wide view (drag right = earlier audio). */
+    fun panned(dxPx: Float, widthPx: Float, durationMs: Long): WaveWindow {
+        if (widthPx <= 0) return this
+        val dMs = Math.round(dxPx / widthPx * spanMs.toDouble())
+        return WaveWindow(startMs - dMs, spanMs).clamped(durationMs)
+    }
+
+    /** Shows less than the whole clip, so panning makes sense. */
+    fun isZoomed(durationMs: Long): Boolean = durationMs > 0 && spanMs < durationMs
 
     fun clamped(durationMs: Long): WaveWindow {
         if (durationMs <= 0) return copy(startMs = max(0, startMs))
@@ -157,6 +183,26 @@ object Waveform {
             if (d <= slopPx && d < bestD) { best = i; bestD = d }
         }
         return best
+    }
+
+    /**
+     * Which marker chips get a number label: left to right, a chip is labelled only when it sits at
+     * least [minGapPx] from the last labelled one (close shots would print "1 1 1 1" on top of each
+     * other); the others show as plain ticks. [keep] (the selected marker) is always labelled and
+     * its neighbors give way. [xs] must be sorted.
+     */
+    fun labelled(xs: List<Float>, minGapPx: Float, keep: Int = -1): BooleanArray {
+        val out = BooleanArray(xs.size)
+        val k = xs.getOrNull(keep)
+        var last = Float.NEGATIVE_INFINITY
+        xs.forEachIndexed { i, x ->
+            val clearOfKeep = k == null || i == keep || abs(x - k) >= minGapPx
+            if (i == keep || (clearOfKeep && x - last >= minGapPx)) {
+                out[i] = true
+                last = x
+            }
+        }
+        return out
     }
 }
 

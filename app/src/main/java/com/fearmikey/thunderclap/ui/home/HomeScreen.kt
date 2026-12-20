@@ -147,8 +147,8 @@ private fun MiniRow(
             Icon(icon, null, tint = tint)
         }
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = titleSp.sp, fontWeight = FontWeight.SemiBold, color = Tc.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(sub, fontSize = 13.sp, color = Tc.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, fontSize = titleSp.sp, fontWeight = FontWeight.SemiBold, color = Tc.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(sub, fontSize = 13.sp, color = Tc.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         trailing()
     }

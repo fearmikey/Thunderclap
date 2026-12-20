@@ -1,12 +1,11 @@
 package com.fearmikey.thunderclap.ui.video
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,6 +19,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -32,13 +33,17 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -48,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import com.fearmikey.thunderclap.R
+import com.fearmikey.thunderclap.core.ExportSize
+import com.fearmikey.thunderclap.core.ExportSizing
 import com.fearmikey.thunderclap.core.HudCorner
 import com.fearmikey.thunderclap.core.HudLayout
 import com.fearmikey.thunderclap.core.MediaTime
@@ -57,6 +64,8 @@ import com.fearmikey.thunderclap.ui.theme.Digits
 import com.fearmikey.thunderclap.ui.theme.Tc
 import com.fearmikey.thunderclap.video.ExportState
 import com.fearmikey.thunderclap.video.VideoAnalysisViewModel
+import com.fearmikey.thunderclap.video.VideoShare
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /** s8: overlay layout, corner, size, par result, keep audio, export progress + cancel. */
@@ -65,6 +74,7 @@ internal fun OverlayScreen(
     vm: VideoAnalysisViewModel,
     pane: @Composable (PaneArgs) -> Unit,
     onBack: () -> Unit,
+    onExport: () -> Unit,
 ) {
     val st by vm.state.collectAsState()
     val style = st.style
@@ -80,10 +90,20 @@ internal fun OverlayScreen(
         }
     }
     val scroll = rememberScrollState()
+    // Scroll to the progress card when an export starts (also when Export on the analysis screen
+    // opened this screen), not when coming back to a finished one.
     val exportPhase = st.export::class
+    var lastPhase by remember { mutableStateOf<Any?>(null) }
     LaunchedEffect(exportPhase) {
-        if (st.export !is ExportState.Idle) scroll.animateScrollTo(scroll.maxValue)
+        val first = lastPhase == null
+        val show = if (first) running else exportPhase != lastPhase && st.export !is ExportState.Idle
+        lastPhase = exportPhase
+        if (show) {
+            delay(150) // let the card lay out first
+            scroll.animateScrollTo(scroll.maxValue)
+        }
     }
+    var showParDialog by rememberSaveable { mutableStateOf(false) }
 
     val view = LocalView.current
     DisposableEffect(running) {
@@ -96,32 +116,49 @@ internal fun OverlayScreen(
         topBar = { VideoTopBar(stringResource(R.string.video_overlay_title), null, onBack) },
         bottomBar = {
             if (!running) {
-                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 10.dp)) {
-                    GoButton(
-                        stringResource(R.string.video_export), Icons.Filled.Movie, { vm.startExport() },
-                        Modifier.weight(1f), enabled = st.markers.beepMs != null,
-                    )
+                Row(
+                    Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    val saved = st.export as? ExportState.Saved
+                    if (saved != null) {
+                        // Right after a save, Open and Share are what you want (they were hidden under the
+                        // Export button); "Export again" is on the result card.
+                        RoundAction(Icons.Filled.PlayArrow, stringResource(R.string.video_open), { VideoShare.open(context, saved.uri) })
+                        GoButton(stringResource(R.string.video_share), Icons.Filled.Share, { VideoShare.share(context, saved.uri) }, Modifier.weight(1f))
+                    } else {
+                        GoButton(
+                            stringResource(R.string.video_export), Icons.Filled.Movie, onExport,
+                            Modifier.weight(1f), enabled = st.markers.beepMs != null,
+                        )
+                    }
                 }
             }
         },
     ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(scroll)) {
-            // No controls bar here (it would cover the HUD timeline): tap the preview to play or pause.
-            pane(
-                PaneArgs(st.string, st.markers.beepMs, style, showControls = false, score = st.score) {
-                    if (vm.player.isPlaying) vm.player.pause() else {
-                        if (vm.player.playbackState == Player.STATE_ENDED) vm.player.seekTo(0)
-                        vm.player.play()
-                    }
-                },
-            )
+        val landscape = LocalWindowInfo.current.containerSize.let { it.width > it.height }
+        val paneArgs = PaneArgs(
+            st.string, st.markers.beepMs, style, showControls = false, score = st.score,
+            caption = if (running) stringResource(R.string.video_preview_paused) else null,
+            onTap = {
+                if (vm.player.isPlaying) vm.player.pause() else {
+                    if (vm.player.playbackState == Player.STATE_ENDED) vm.player.seekTo(0)
+                    vm.player.play()
+                }
+            },
+        )
+        val settings: @Composable () -> Unit = {
             Column(Modifier.padding(horizontal = 16.dp).padding(top = 14.dp, bottom = 16.dp)) {
                 SectionLabel(stringResource(R.string.video_layout), Modifier.padding(start = 4.dp, bottom = 8.dp))
                 LayoutSegments(style.layout, enabled = !running) { vm.setStyle(style.copy(layout = it)) }
 
                 TcCard(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                     Column {
-                        SettingRow(stringResource(R.string.video_position_title), stringResource(R.string.video_position_hint)) {
+                        SettingRow(
+                            stringResource(R.string.video_position_title),
+                            stringResource(if (style.showsSplits) R.string.video_position_hint else R.string.video_position_hint_timer),
+                        ) {
                             CornerPicker(style.corner, enabled = !running) { vm.setStyle(style.copy(corner = it)) }
                         }
                         RowDivider()
@@ -174,7 +211,11 @@ internal fun OverlayScreen(
                             stringResource(R.string.video_par_result),
                             if (par != null) stringResource(R.string.video_par_result_uses, TimeFormat.seconds(par)) else stringResource(R.string.video_par_result_none),
                         ) {
-                            TcSwitch(style.showParResult && par != null, { vm.setStyle(style.copy(showParResult = it)) }, enabled = par != null && !running)
+                            if (par != null) {
+                                TcSwitch(style.showParResult, { vm.setStyle(style.copy(showParResult = it)) }, enabled = !running)
+                            } else {
+                                SmallButton(stringResource(R.string.video_set_par), { if (!running) showParDialog = true })
+                            }
                         }
                         RowDivider()
                         val hasHits = !st.score.hits.isEmpty
@@ -185,15 +226,47 @@ internal fun OverlayScreen(
                             TcSwitch(style.showScore && hasHits, { vm.setStyle(style.copy(showScore = it)) }, enabled = hasHits && !running)
                         }
                         RowDivider()
+                        SettingRow(stringResource(R.string.video_brand), stringResource(R.string.video_brand_hint)) {
+                            TcSwitch(style.showBrand, { vm.setStyle(style.copy(showBrand = it)) }, enabled = !running)
+                        }
+                        RowDivider()
                         val audio = st.hasAudio && st.info?.hasAudio != false
                         SettingRow(stringResource(R.string.video_keep_audio), if (audio) null else stringResource(R.string.video_keep_audio_none)) {
                             TcSwitch(style.keepAudio && audio, { vm.setStyle(style.copy(keepAudio = it)) }, enabled = audio && !running)
                         }
+                        RowDivider()
+                        val clipMs = st.info?.durationMs ?: 0
+                        val range = st.exportRange
+                        SettingRow(
+                            stringResource(R.string.video_trim),
+                            when {
+                                !st.trimToRun -> stringResource(R.string.video_trim_off, MediaTime.whole(clipMs))
+                                range == null -> stringResource(R.string.video_trim_whole)
+                                else -> stringResource(R.string.video_trim_on, MediaTime.whole(range.durationMs + 500), MediaTime.whole(clipMs))
+                            },
+                        ) {
+                            TcSwitch(st.trimToRun, vm::setTrimToRun, enabled = !running)
+                        }
+                        RowDivider()
+                        val i = st.info
+                        if (i != null && ExportSizing.offersChoice(i.width, i.height)) {
+                            SettingRow(stringResource(R.string.video_export_size), stringResource(R.string.video_export_size_hint)) {
+                                SizeSegments(st.exportSize, enabled = !running, onPick = vm::setExportSize)
+                            }
+                        } else {
+                            SettingRow(
+                                stringResource(R.string.video_export_size),
+                                stringResource(R.string.video_export_size_same, i?.let { ExportSizing.label(it.width, it.height) }.orEmpty()),
+                            ) {}
+                        }
                     }
                 }
 
-                val info = st.info?.qualityLabel?.takeIf { it.isNotEmpty() }
-                    ?.let { stringResource(R.string.video_export_info, it) } ?: stringResource(R.string.video_export_info_short)
+                val outLabel = st.info?.let { i ->
+                    val (w, h) = ExportSizing.outputSize(i.width, i.height, st.exportSize)
+                    ExportSizing.label(w, h).takeIf { it.isNotEmpty() }?.let { if (i.frameRate > 0 && it.endsWith("p")) "$it${i.frameRate}" else it }
+                }
+                val info = outLabel?.let { stringResource(R.string.video_export_info, it) } ?: stringResource(R.string.video_export_info_short)
                 when (val e = st.export) {
                     is ExportState.Running -> ProgressCard(
                         title = stringResource(R.string.video_rendering, e.percent),
@@ -202,16 +275,58 @@ internal fun OverlayScreen(
                         action = stringResource(R.string.video_cancel_export), onAction = { vm.cancelExport() },
                     )
                     ExportState.Saving -> ProgressCard(stringResource(R.string.video_saving), null, 1f, info, null) {}
-                    is ExportState.Saved -> ResultCard(stringResource(R.string.video_saved), info, stringResource(R.string.video_open)) {
-                        val i = Intent(Intent.ACTION_VIEW).setDataAndType(e.uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        try { context.startActivity(i) } catch (_: ActivityNotFoundException) { }
-                    }
-                    is ExportState.Failed -> ResultCard(stringResource(R.string.video_export_failed), e.message, stringResource(R.string.video_try_again), error = true) {
-                        vm.clearExportResult(); vm.startExport()
-                    }
+                    is ExportState.Saved -> ResultCard(
+                        stringResource(R.string.video_saved), info,
+                        stringResource(R.string.video_export_again), { vm.clearExportResult(); onExport() },
+                    )
+                    is ExportState.Failed -> ResultCard(stringResource(R.string.video_export_failed), e.message, stringResource(R.string.video_try_again), {
+                        vm.clearExportResult(); onExport()
+                    }, error = true)
+                    ExportState.Cancelled -> ResultCard(
+                        stringResource(R.string.video_export_cancelled), stringResource(R.string.video_export_cancelled_body),
+                        stringResource(R.string.video_export_again), { vm.clearExportResult(); onExport() }, muted = true,
+                    )
                     ExportState.Idle -> Text(info, fontSize = 12.sp, color = Tc.Muted, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
                 }
             }
+        }
+        // The preview stays put while the settings scroll under it (it scrolled away before).
+        if (landscape) {
+            Row(Modifier.padding(pad).fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) { pane(paneArgs) }
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(scroll)) { settings() }
+            }
+        } else {
+            Column(Modifier.padding(pad).fillMaxSize()) {
+                pane(paneArgs)
+                Column(Modifier.weight(1f).verticalScroll(scroll)) { settings() }
+            }
+        }
+    }
+
+    if (showParDialog) {
+        ParDialog(
+            current = st.parTimesMs.lastOrNull(),
+            onSave = { vm.setPar(if (it == null) emptyList() else listOf(it)); showParDialog = false },
+            onDismiss = { showParDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun SizeSegments(selected: ExportSize, enabled: Boolean, onPick: (ExportSize) -> Unit) {
+    val items = listOf(ExportSize.HD_720 to stringResource(R.string.video_size_720), ExportSize.FULL_HD_1080 to stringResource(R.string.video_size_1080))
+    Row(Modifier.clip(RoundedCornerShape(12.dp)).background(Tc.Surface2).padding(3.dp)) {
+        items.forEach { (s, label) ->
+            val on = s == selected
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(if (on) Tc.Ink else Tc.Surface2)
+                    .selectable(on, enabled = enabled, role = Role.Tab) { onPick(s) }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(label, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = if (on) Tc.Bg else Tc.Muted, maxLines = 1) }
         }
     }
 }
@@ -292,11 +407,32 @@ private fun ProgressCard(title: String, eta: String?, progress: Float, info: Str
 }
 
 @Composable
-private fun ResultCard(title: String, body: String, action: String, error: Boolean = false, onAction: () -> Unit) {
+private fun ResultCard(
+    title: String,
+    body: String,
+    action: String,
+    onAction: () -> Unit,
+    error: Boolean = false,
+    muted: Boolean = false,
+    primary: String? = null,
+    onPrimary: () -> Unit = {},
+) {
     TcCard(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        if (primary != null) {
+            // Two actions: text on top, buttons below (side by side they squeezed the title).
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                Text(title, fontWeight = FontWeight.SemiBold, color = if (error) Tc.Bad else if (muted) Tc.Ink else Tc.Good)
+                Text(body, fontSize = 12.sp, color = Tc.Muted, modifier = Modifier.padding(top = 4.dp))
+                Row(Modifier.align(Alignment.End).padding(top = 10.dp)) {
+                    SmallButton(action, onAction)
+                    SmallButton(primary, onPrimary, Modifier.padding(start = 8.dp), icon = Icons.Filled.Share, accent = true)
+                }
+            }
+            return@TcCard
+        }
         Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.SemiBold, color = if (error) Tc.Bad else Tc.Good)
+                Text(title, fontWeight = FontWeight.SemiBold, color = if (error) Tc.Bad else if (muted) Tc.Ink else Tc.Good)
                 Text(body, fontSize = 12.sp, color = Tc.Muted, modifier = Modifier.padding(top = 4.dp))
             }
             SmallButton(action, onAction)

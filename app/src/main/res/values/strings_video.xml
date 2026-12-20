@@ -54,32 +54,80 @@
 
     <!-- Splits -->
     <string name="video_splits">Splits</string>
-    <string name="video_splits_hint">Drag a marker to adjust · tap to remove</string>
+    <string name="video_splits_hint">Tap a marker or split to select · drag to move · hold to add</string>
     <string name="video_add_shot">Add shot at playhead</string>
+    <string name="video_add_shot_short">Add shot</string>
+    <string name="video_shot_added">Added shot %1$d</string>
     <string name="video_shot_removed">Removed shot %1$d</string>
     <string name="video_marker_removed">Marker removed</string>
+    <!-- Selected marker bar: "Shot 4 · 0:04.55 · split 0.29" -->
+    <string name="video_selected_shot">Shot %1$d · %2$s · split %3$s</string>
+    <string name="video_selected_marker">Marker at %1$s, before the beep</string>
+    <string name="video_clear_selection">Clear selection</string>
+
+    <!-- Markers worth a second look (badge + one line when selected) -->
+    <plurals name="video_hints_count">
+        <item quantity="one">%d marker to check</item>
+        <item quantity="other">%d markers to check</item>
+    </plurals>
+    <string name="video_hints_show">Show</string>
+    <string name="video_hints_next">Next</string>
+    <!-- "Check this one: very short split, maybe an echo" -->
+    <string name="video_hint_check">Check this one: %1$s</string>
+    <string name="video_hint_after_official">after the official time</string>
+    <string name="video_hint_after_string">quieter group after a pause, maybe after the string</string>
+    <string name="video_hint_echo">very close to another shot, maybe an echo</string>
+    <string name="video_hint_quiet">much quieter than your other shots</string>
+    <string name="video_hint_short_split">one shot more than rounds scored, and the quieter of your closest pair</string>
+
+    <!-- The picked clip is a Thunderclap export -->
+    <string name="video_picked_export_title">This is a Thunderclap export</string>
+    <string name="video_picked_export_body">It already has a timer on it, so a new export would show two. Pick the original video instead.</string>
+    <string name="video_picked_export_pick">Pick another</string>
+    <string name="video_picked_export_keep">Use it anyway</string>
     <string name="video_undo">Undo</string>
+    <string name="video_undo_edit">Undo the last marker change</string>
     <string name="video_detection">Detection</string>
     <string name="video_preset_outdoor">Outdoor</string>
     <string name="video_preset_indoor">Indoor</string>
-    <string name="video_par_chip">Par %1$s</string>
-    <string name="video_par_none">No par</string>
+    <string name="video_redetect_title">Detect the shots again?</string>
+    <string name="video_redetect_body">Switching to %1$s finds the shots again and replaces the markers you changed. Undo brings them back.</string>
+    <string name="video_redetect_confirm">Detect again</string>
+    <string name="video_par_row">Par time</string>
+    <string name="video_par_not_set">Not set</string>
+    <string name="video_par_value">%1$s s</string>
+    <string name="video_par_set">Set</string>
+    <string name="video_par_change">Change</string>
     <string name="video_par_title">Par time</string>
     <string name="video_par_label">Seconds (empty = no par)</string>
     <string name="video_par_clear">No par</string>
 
+    <!-- Keeping the work on a clip -->
+    <string name="video_start_over">Start over</string>
+    <string name="video_start_over_title">Start over?</string>
+    <string name="video_start_over_body">Finds the beep and the shots again and clears your hits and official time.</string>
+    <string name="video_restored">Picked up where you left off (%1$s)</string>
+    <string name="video_continue_title">Continue where you left off</string>
+    <!-- "15 shots · saved Dec 20, 10:21" -->
+    <string name="video_continue_body">%1$s · saved %2$s</string>
+    <string name="video_continue">Continue</string>
+
     <!-- Bottom actions -->
     <string name="video_style">Style</string>
     <string name="video_export">Export video</string>
+    <string name="video_exporting_bar">Exporting %1$d%%</string>
+    <string name="video_exporting_bar_eta">Exporting %1$d%% · %2$s left</string>
+    <string name="video_preview_paused">Preview paused while the video exports</string>
 
     <!-- Overlay screen (s8) -->
     <string name="video_overlay_title">Overlay</string>
     <string name="video_layout">Layout</string>
-    <string name="video_layout_timer">Timer</string>
-    <string name="video_layout_splits">Timer + splits</string>
-    <string name="video_layout_full">Full HUD</string>
+    <string name="video_layout_timer">Timer only</string>
+    <string name="video_layout_splits">+ Splits</string>
+    <string name="video_layout_full">+ Timeline</string>
     <string name="video_position_title">Timer position</string>
     <string name="video_position_hint">Splits go on the opposite side</string>
+    <string name="video_position_hint_timer">Corner of the timer</string>
     <string name="video_corner_tl">Top left</string>
     <string name="video_corner_tr">Top right</string>
     <string name="video_corner_bl">Bottom left</string>
@@ -88,9 +136,22 @@
     <string name="video_size_value">%1$d%%</string>
     <string name="video_par_result">Par result</string>
     <string name="video_par_result_uses">Uses the par %1$s</string>
-    <string name="video_par_result_none">Set a par on the analysis screen first</string>
+    <string name="video_par_result_none">No par set for this video</string>
+    <string name="video_set_par">Set par</string>
+    <string name="video_brand">Thunderclap label</string>
+    <string name="video_brand_hint">Small name line on the timer</string>
     <string name="video_keep_audio">Keep original audio</string>
     <string name="video_keep_audio_none">This video has no audio</string>
+    <string name="video_trim">Trim to the run</string>
+    <!-- "0:07 of 0:55 · 2 s before the beep to 3 s after the last shot" -->
+    <string name="video_trim_on">%1$s of %2$s · 2 s before the beep to 3 s after the last shot</string>
+    <string name="video_trim_off">The whole video (%1$s)</string>
+    <string name="video_trim_whole">The video is already just the run</string>
+    <string name="video_export_size">Export size</string>
+    <string name="video_export_size_hint">720p is quicker and plenty for Instagram</string>
+    <string name="video_export_size_same">Same as the video (%1$s)</string>
+    <string name="video_size_720">720p</string>
+    <string name="video_size_1080">1080p</string>
     <string name="video_rendering">Rendering… %1$d%%</string>
     <string name="video_saving">Saving…</string>
     <string name="video_left">%1$s left</string>
@@ -98,13 +159,27 @@
     <string name="video_export_info_short">Saves to Movies/Thunderclap · original stays untouched</string>
     <string name="video_saved">Saved to Movies/Thunderclap</string>
     <string name="video_open">Open</string>
+    <string name="video_share">Share</string>
     <string name="video_export_failed">Export failed</string>
     <string name="video_try_again">Try again</string>
     <string name="video_cancel_export">Cancel export</string>
+    <string name="video_export_cancelled">Export cancelled</string>
+    <string name="video_export_cancelled_body">Nothing was saved.</string>
+    <string name="video_export_again">Export again</string>
     <string name="video_leave_title">Stop the export?</string>
     <string name="video_leave_body">The video is still rendering. Leaving stops it and nothing is saved.</string>
     <string name="video_leave_stop">Stop and leave</string>
     <string name="video_keep_rendering">Keep rendering</string>
+
+    <!-- Export notification -->
+    <string name="video_notif_channel">Video export</string>
+    <string name="video_notif_channel_desc">Progress while a scored video is exported</string>
+    <string name="video_notif_rendering">Exporting your video</string>
+    <string name="video_notif_progress">%1$d%%</string>
+    <string name="video_notif_progress_eta">%1$d%% · %2$s left</string>
+    <string name="video_notif_saved">Video saved</string>
+    <string name="video_notif_saved_body">Movies/Thunderclap · tap to watch</string>
+    <string name="video_notif_failed_body">Open Thunderclap to try again.</string>
 
     <!-- Burned-in HUD (drawn on the video, uppercase by design) -->
     <string name="video_hud_brand">THUNDERCLAP</string>
@@ -139,6 +214,7 @@
     <string name="video_zone_p_name">Procedurals</string>
     <string name="video_official_time">Official time</string>
     <string name="video_official_hint">From the RO\'s timer (optional)</string>
+    <string name="video_set_hits_label">How many</string>
     <string name="video_official_note">Using the official time %1$s s (video %2$s s)</string>
     <string name="video_official_snapped">Shots after %1$s s removed to match the official time</string>
     <plurals name="video_points">

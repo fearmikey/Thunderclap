@@ -1,5 +1,6 @@
 package com.fearmikey.thunderclap.ui.drill
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,7 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -30,7 +30,6 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,6 +37,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,15 +48,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fearmikey.thunderclap.R
 import com.fearmikey.thunderclap.core.Drill
+import com.fearmikey.thunderclap.core.DrillInfo
 import com.fearmikey.thunderclap.core.FireMode
 import com.fearmikey.thunderclap.core.StartMode
 import com.fearmikey.thunderclap.core.TimeFormat
+import com.fearmikey.thunderclap.data.DrillCodec
 import com.fearmikey.thunderclap.timer.TimerViewModel
 import com.fearmikey.thunderclap.ui.components.AccentButton
 import com.fearmikey.thunderclap.ui.components.RowDivider
@@ -74,38 +76,56 @@ import com.fearmikey.thunderclap.ui.theme.Digits
 import com.fearmikey.thunderclap.ui.theme.Tc
 import com.fearmikey.thunderclap.ui.timer.Fmt
 import kotlin.math.roundToLong
+import org.json.JSONObject
 
 private const val MAX_DELAY_MS = 10_000L
 
-/** Drill setup (mockup s4): presets as chips, start signal, par times, string options. */
+/**
+ * Drill editor (mockup s4). [drillId] null starts a new drill (from the current one's settings). Tapping a chip
+ * only shows that drill here: nothing changes until Save, which stores the drill and makes it the active one.
+ * Built-in drills are edited in place but keep their description, can't be deleted and offer Reset to default.
+ * Back with unsaved changes asks first.
+ */
 @Composable
-fun DrillScreen(vm: TimerViewModel, onBack: () -> Unit) {
+fun DrillScreen(vm: TimerViewModel, drillId: String?, onBack: () -> Unit) {
     val drills by vm.drills.collectAsStateWithLifecycle()
     val current by vm.drill.collectAsStateWithLifecycle()
-    var edit by remember(current.id) { mutableStateOf(current) }
-    var parDialog by remember { mutableIntStateOf(-2) } // -2 closed, -1 new, else index
+    val namePattern = stringResource(R.string.drill_new_name)
+    fun newDrill(): Drill = current.copy(
+        id = "d" + System.currentTimeMillis(),
+        name = DrillInfo.newDrillName(drills) { namePattern.format(it) },
+    )
+    val initial = remember { drillId?.let { id -> drills.firstOrNull { it.id == id }?.copy(fireMode = current.fireMode) } ?: newDrill() }
+    var original by rememberSaveable(stateSaver = DrillSaver) { mutableStateOf(initial) }
+    var edit by rememberSaveable(stateSaver = DrillSaver) { mutableStateOf(initial) }
+    var parDialog by rememberSaveable { mutableIntStateOf(-2) } // -2 closed, -1 new, else index
     var confirmDelete by remember { mutableStateOf(false) }
-    val newName = stringResource(R.string.drill_new_name, drills.size + 1)
+    var pending by remember { mutableStateOf<(() -> Unit)?>(null) } // runs after "Discard changes?"
+    val dirty = edit != original
+    fun guarded(action: () -> Unit) { if (dirty) pending = action else action() }
+    fun show(d: Drill) { original = d; edit = d }
+    BackHandler { guarded(onBack) }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
-        TopBar(stringResource(R.string.drill_title), onBack) {
-            AccentButton(stringResource(R.string.action_save), onClick = { vm.saveDrill(edit); onBack() })
+        TopBar(stringResource(R.string.drill_title), { guarded(onBack) }) {
+            // The keyboard's trailing space shouldn't end up in headers and the CSV ("STEEL 5  · STRING 1").
+            AccentButton(stringResource(R.string.action_save), onClick = { vm.saveDrill(edit.copy(name = edit.name.trim().ifEmpty { original.name.trim() })); onBack() })
         }
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            // New first, so it is never off screen.
+            TcChip(stringResource(R.string.drill_new), false, onClick = { guarded { show(newDrill()) } }, icon = Icons.Rounded.Add)
             val list = if (drills.none { it.id == edit.id }) drills + edit else drills
             list.forEach { d ->
                 val on = d.id == edit.id
                 TcChip(
-                    d.name, on, onClick = { if (drills.any { it.id == d.id }) vm.selectDrill(d.id) },
+                    d.name, on,
+                    onClick = { if (!on) guarded { show(d.copy(fireMode = current.fireMode)) } },
                     icon = if (on) Icons.Rounded.Bookmark else null,
                 )
             }
-            TcChip(stringResource(R.string.drill_new), false, onClick = {
-                edit = edit.copy(id = "d" + System.currentTimeMillis(), name = newName)
-            }, icon = Icons.Rounded.Add)
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             Header(stringResource(R.string.drill_name).uppercase())
@@ -219,7 +239,18 @@ fun DrillScreen(vm: TimerViewModel, onBack: () -> Unit) {
                     }
                 }
             }
-            if (drills.size > 1 && drills.any { it.id == edit.id }) {
+            val builtIn = DrillInfo.isBuiltIn(edit)
+            if (builtIn) {
+                Text(
+                    stringResource(R.string.drill_builtin_note), style = TcText.rowSub,
+                    modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 14.dp),
+                )
+                if (DrillInfo.isModified(edit)) {
+                    TextButton(onClick = { edit = DrillInfo.resetToDefault(edit) }, modifier = Modifier.padding(top = 4.dp)) {
+                        Text(stringResource(R.string.drill_reset_default), color = Tc.Live)
+                    }
+                }
+            } else if (drills.any { it.id == edit.id }) {
                 TextButton(onClick = { confirmDelete = true }, modifier = Modifier.padding(top = 12.dp)) {
                     Text(stringResource(R.string.drill_delete), color = Tc.Bad)
                 }
@@ -231,29 +262,52 @@ fun DrillScreen(vm: TimerViewModel, onBack: () -> Unit) {
     if (parDialog != -2) {
         val idx = parDialog
         ParDialog(
-            number = if (idx >= 0) idx + 1 else edit.parTimesMs.size + 1,
+            title = stringResource(R.string.par_edit_title, if (idx >= 0) idx + 1 else edit.parTimesMs.size + 1),
             initialMs = if (idx >= 0) edit.parTimesMs[idx] else (edit.parTimesMs.lastOrNull() ?: 0L) + 2_000,
-            canDelete = idx >= 0,
             onDismiss = { parDialog = -2 },
-            onDelete = { edit = edit.copy(parTimesMs = edit.parTimesMs.filterIndexed { i, _ -> i != idx }); parDialog = -2 },
             onSave = { ms ->
                 val list = edit.parTimesMs.toMutableList()
                 if (idx >= 0) list[idx] = ms else list += ms
                 edit = edit.copy(parTimesMs = list.distinct().sorted())
                 parDialog = -2
             },
+            removeLabel = if (idx >= 0) stringResource(R.string.action_delete) else null,
+            onRemove = { edit = edit.copy(parTimesMs = edit.parTimesMs.filterIndexed { i, _ -> i != idx }); parDialog = -2 },
         )
     }
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             text = { Text(stringResource(R.string.drill_delete_confirm, edit.name)) },
-            confirmButton = { TextButton({ confirmDelete = false; vm.deleteDrill(edit.id) }) { Text(stringResource(R.string.action_delete), color = Tc.Bad) } },
+            confirmButton = {
+                TextButton({
+                    confirmDelete = false
+                    vm.deleteDrill(edit.id)
+                    val left = vm.drills.value
+                    show((left.firstOrNull { it.id == vm.settings.value.lastDrillId } ?: left.first()).copy(fireMode = current.fireMode))
+                }) { Text(stringResource(R.string.action_delete), color = Tc.Bad) }
+            },
             dismissButton = { TextButton({ confirmDelete = false }) { Text(stringResource(R.string.action_cancel)) } },
             containerColor = Tc.Surface2,
         )
     }
+    pending?.let { action ->
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text(stringResource(R.string.drill_discard_title)) },
+            text = { Text(stringResource(R.string.drill_discard_body, edit.name)) },
+            confirmButton = { TextButton({ pending = null; action() }) { Text(stringResource(R.string.drill_discard), color = Tc.Bad) } },
+            dismissButton = { TextButton({ pending = null }) { Text(stringResource(R.string.drill_keep_editing)) } },
+            containerColor = Tc.Surface2,
+        )
+    }
 }
+
+/** Keeps the editor's drill across rotation and process death (the same JSON as drills.json). */
+private val DrillSaver = Saver<Drill, String>(
+    save = { DrillCodec.toJson(it).toString() },
+    restore = { runCatching { DrillCodec.fromJson(JSONObject(it)) }.getOrNull() },
+)
 
 private fun snap100(f: Float): Long = ((f * MAX_DELAY_MS) / 100).roundToLong() * 100
 
@@ -295,41 +349,4 @@ private fun StepButton(icon: androidx.compose.ui.graphics.vector.ImageVector, cd
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, cd, tint = Tc.Ink) }
-}
-
-@Composable
-private fun ParDialog(
-    number: Int,
-    initialMs: Long,
-    canDelete: Boolean,
-    onDismiss: () -> Unit,
-    onDelete: () -> Unit,
-    onSave: (Long) -> Unit,
-) {
-    var text by remember { mutableStateOf(TimeFormat.seconds(initialMs)) }
-    val ms = text.replace(',', '.').toDoubleOrNull()?.let { (it * 1000).roundToLong() }
-    val valid = ms != null && ms in 100..300_000
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.par_edit_title, number)) },
-        text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it.take(7) },
-                singleLine = true,
-                label = { Text(stringResource(R.string.par_edit_hint)) },
-                isError = !valid,
-                supportingText = { if (!valid) Text(stringResource(R.string.par_invalid)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            )
-        },
-        confirmButton = { TextButton({ if (valid) onSave(ms!!) }, enabled = valid) { Text(stringResource(R.string.action_save)) } },
-        dismissButton = {
-            Row {
-                if (canDelete) TextButton(onDelete) { Text(stringResource(R.string.action_delete), color = Tc.Bad) }
-                TextButton(onDismiss) { Text(stringResource(R.string.action_cancel)) }
-            }
-        },
-        containerColor = Tc.Surface2,
-    )
 }

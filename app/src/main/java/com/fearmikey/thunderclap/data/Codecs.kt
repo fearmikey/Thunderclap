@@ -132,6 +132,13 @@ object SessionCsv {
 
     private fun row(fields: List<String>) = fields.joinToString(",") { escape(it) }
 
+    /** "thunderclap-draw-to-first-shot-2026-12-20-0931.csv": drill slug and the session's local start time. */
+    fun fileName(s: Session, zone: ZoneId): String {
+        val slug = s.drillName.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifEmpty { "session" }
+        val at = DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm").withZone(zone).format(Instant.ofEpochMilli(s.startedAtEpochMs))
+        return "thunderclap-$slug-$at.csv"
+    }
+
     fun escape(f: String): String =
         if (f.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) "\"" + f.replace("\"", "\"\"") + "\"" else f
 }

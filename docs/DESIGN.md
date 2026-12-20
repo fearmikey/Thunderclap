@@ -54,49 +54,133 @@ Approved by the owner (Dec 19, 2026), mockups `docs/design/guided/` (Guided.html
   straight to GO ("Change setup" walks the steps again, "Edit" jumps to DRILL). Dry fire still opens on SAFETY first
   while the checklist setting is on. System back walks back a step; leaving the first step returns Home.
 - **HEAR** (g2): live meter, 3 pips filled by the first 3 hits at full sensitivity, sensitivity from the quietest
-  (`DetectionConfig.sensitivityForPeak`, same as the calibration dialog), Outdoor/Indoor sets the live preset, Skip.
+  (`DetectionConfig.sensitivityForPeak`, same as the calibration dialog), Outdoor/Indoor sets the live preset.
+  Until 3 shots are heard the bottom bar is plain status text ("WAITING FOR 3 SHOTS", not a button) next to
+  "Do this later", which keeps the preset's sensitivity, marks nothing calibrated and shows HEAR with a dash (not a
+  check) in the stepper; GO then offers Calibrate on the Detection row.
   The microphone permission is asked here with the rationale; without it the card explains that live fire would
-  only beep and Skip continues.
+  only beep and Do this later continues.
+- **Microphone permission** (`rememberMicPermission`, `MicAccess`): the same flow from START, the setup's Allow
+  microphone and Beep & detection (Allow microphone, Calibrate): rationale, then Android's prompt. A denial shows
+  why the mic is needed with Try again; after the second denial Android stops asking, so the dialog offers "Open
+  app settings" instead (a first denial is remembered, since shouldShowRequestPermissionRationale is also false
+  before the first ask). Every message points to dry fire with Par beeps only, which needs no microphone.
 - **MODE** (g6): click detection (test meter; the sensitivity comes from the quietest test click within 12 dB of the
   loudest, `ClickTest`, so echoes can't push it to 10) or par beeps only (`Drill.clickDetection = false`), auto-repeat
   and rest. The choice is written to the drill and carried to a drill picked on the next step.
-- **DRILL** (g3): every drill as a card (name, last par, description for unchanged presets or the generated summary,
-  tags), the selected one scrolled into view; "Build your own drill" opens the drill editor.
-- **GO** (g4): drill, par, start beep (with Test), detection (preset + calibrated or plain sensitivity), dry reps; a
-  big round START (160 dp on short screens). START replaces the back stack with Home + Timer.
+- **DRILL** (g3): every drill as a card (name, a par button that opens the quick par editor, description for
+  built-in drills whose name and shot count are unchanged or the generated summary, tags), the selected one scrolled
+  into view; "Edit <drill>" opens the editor on the selected drill, "Build your own drill" on a new one.
+- **Drill editor**: chips (New first) only show a drill; nothing changes until Save, which stores it and makes it
+  the active drill. Back with unsaved changes asks "Discard changes?". Built-in drills are edited in place, can't be
+  deleted and offer Reset to default (`DrillInfo.isModified/resetToDefault`); new drills are "My drill N" counting
+  only the user's own drills. Par dialogs ignore taps outside (they used to drop a typed value).
+- **GO** (g4): drill, par (the row opens the quick par editor: the drill's last par, or No par; every par is listed,
+  "1.00 / 2.00"), start beep (Test
+  shows "Playing" while it sounds), detection (preset + calibrated or plain sensitivity; Calibrate jumps to HEAR
+  while live fire isn't calibrated; Back or Next from a step opened by Edit/Calibrate returns to GO), dry reps; a
+  warning when the phone's media volume is low or off (the beep uses
+  the media stream; polled once a second); a big round START (160 dp on short screens). START replaces the back
+  stack with Home + Timer, and the timer shows STAND BY at once (no READY flash).
+  Par beeps only needs a par (`Drill.needsPar`): without one GO shows a warning and START opens the par editor, and
+  the quick par editor doesn't offer No par for such a drill (`TimerMachine` would still end a par-less rep at 15 s).
 - **After a string** (g7): "What next?" 2x2 (Run it again, See splits = review, Change drill = DRILL then GO, End
   session) and, when the latest string beats every earlier string of the session and the drill's par, "Best of today"
   with a par suggestion rounded down to 0.05 s (`ParSuggest`; Set changes the drill's last par).
-- **Leaving**: back from the timer returns Home (asking first while a string runs). Live fire keeps the session, so
-  Quick start continues it; End session starts a new one. Ending or leaving a dry session shows the "dry fire is over"
-  confirmation per the setting: Say it ("Say it out loud before you reload.", OK), Tap it (a "Dry fire is over" button;
-  Back and tapping outside don't dismiss it), or Off.
-- **Settings**: Beep & detection > Dry fire (safety checklist on/off, default on; dry fire is over: Say it / Tap it / Off,
+- **Leaving**: back (system or the top bar arrow) from the timer returns Home (asking first while a string runs:
+  live "Stop this string?" stops and keeps the string; dry fire "End dry fire?" ends the session; the dialog closes
+  by itself when the string ends behind it).
+  Live fire keeps the session, so Quick start continues it; End session starts a new one. Ending or leaving a dry
+  session shows the "dry fire is over" confirmation per the setting: Say it ("Say it out loud before you reload.",
+  OK), Tap it (a "Dry fire is over" button; Back and tapping outside don't dismiss it), or Off.
+- **Timer screen**: portrait only (big digits and splits need the height, and a phone on
+  a belt shouldn't relayout mid-string). Between strings the top bar has back, the drill pill (tap = change drill)
+  and History, and a Par chip opens the quick par editor.
+- **Nothing heard** (`TimerConfig.noShotHintMs/noShotEndMs`): after 5 s without a shot or click a "Not hearing your
+  shots?" card with Adjust sensitivity (opens Beep & detection) replaces the stop text; the string ends by itself at
+  15 s (or 3 s after the last par beep if later), never auto-repeats, and is saved as a no-shot string with the same
+  card on the result. Dry auto reps pause instead of cycling.
+- **Saved strings**: every string that reached the start beep is saved, including live STOP with no shots and a
+  live string stopped by leaving the app, so History matches what happened. Only a dry rep interrupted before any
+  click by Pause, End or Next rep is dropped, and it gives its rep number back.
+- **Dry fire Pause**: one paused state in both modes: PAUSED in the header and the ring, What next? (Resume, See
+  splits, Change drill, End session) when there are reps, and RESUME + END at the bottom. Auto reps show WAIT FOR THE
+  BEEP in the delay and REST · NEXT REP IN n between reps.
+- **App leaves the screen** (Home, another app, screen off; not rotation): a running live string stops (and is
+  saved like STOP)
+  and dry auto reps pause, with a note on return. Chosen over a foreground service: a shot timer that keeps beeping
+  and listening unseen is the less safe default, Android gives background apps a silent microphone without a
+  microphone foreground service (two more permissions and a permanent notification), and the screen is kept on
+  while a string runs, so it only stops when you leave on purpose.
+- **Settings**: Beep & detection > Dry fire (safety checklist on/off, default on, turning it off asks first; dry fire
+  is over: Say it / Tap it / Off,
   default Say it; installs with the old reminder switch off migrate to Off) and
   Setup > Show setup steps again (clears both modes' done flags).
 
 ## Video analysis flow
 1. Home screen "Score a video" (no session, drill or par needed), or Review -> "Analyze video" (passes the
-   drill's par) -> photo picker (`PickVisualMedia(VideoOnly)`, no permission).
+   drill's par) -> photo picker (`PickVisualMedia(VideoOnly)`, no permission). The first visit shows the intro
+   screen instead of jumping into the picker; later visits open the picker unless there is a clip to continue.
+   Picking one of Thunderclap's own exports (an `mdta` key in its `moov`, `VideoExportMarker`; the picker hides
+   file names) shows "This is a Thunderclap export" with Pick another / Use it anyway.
 2. Decode audio, find beep candidates; first one preselected, "Change" cycles candidates or lets the user
    drag the BEEP marker. Shots detected from the beep to the next beep / end of clip.
-3. Waveform scrubber with draggable markers (tap to remove, + to add at playhead); live HUD preview over the player.
-4. Scoring card (below the splits): Major/Minor, counters for A, C, D, M, NS, P (tap +1, minus or long press -1),
-   optional official time. An official time within 150 ms of a shot makes that shot the last one (later markers
+3. Waveform scrubber: a tap never edits. Tap a marker to select it (bar below: "Shot 4 · time · split" with
+   Delete), tap elsewhere to seek, drag a marker to move it (snaps to the shot's onset within 40 ms on release),
+   drag the playhead to scrub, drag elsewhere to pan a zoomed view (overview bar under the waveform), long-press
+   to add a shot (the video moves to it). In the marker row a tap selects the nearest marker within 24 dp, so fast
+   strings need no zoom; split chips select too. Zoom buttons zoom around the selected marker, else the playhead
+   when it is in view, else the middle of the view. "+ Add shot" (at the playhead, snapped) sits next to the SPLITS
+   label. Undo button in the waveform header (it also restores the Outdoor/Indoor choice of a re-detect); the undo
+   bar for an add/delete appears over the top of the video, without a close button, and only undoes the edit that
+   showed it. Crowded marker numbers collapse to knobs; a paused jump (split chip, selection) brings the playhead
+   into view. Live HUD preview over the player.
+   "Check this one" hints (`MarkerHints`, pure core): a red badge on suspicious markers and split chips, "N markers
+   to check · Show" under the waveform, and the reason on the selected marker, with Next. A trailing group after a
+   pause (> 0.6 s and 3x the pace) whose median level is 5 dB under the rest ("maybe after the string"), a split
+   under 0.55x the pace or under 120 ms with one shot 3 dB quieter ("maybe an echo", the quieter shot is marked),
+   a shot 8 dB under the string's loud shots, shots after the official time, and with more shots than rounds scored
+   the quieter shot of the closest pairs. Levels are the 40 ms high-band peak the detector uses. What the detection
+   flagged stays flagged while that marker exists. Hints never edit markers and the detection thresholds are
+   unchanged; a missed quiet shot (seen on an outdoor clip: first shot 0.43 s after the beep) is still a known limit, fixed by hold-to-add.
+4. Scoring card (below the splits): Major/Minor, counters for A, C, D, M, NS, P (tap +1, minus -1, long press to
+   type the count), optional official time (TIME and HF follow it while typing; the snap below applies on Done, on
+   closing the keyboard, on leaving the field or on a tap on an empty part of the screen; kept above the keyboard). An official time within 150 ms of a shot makes that shot the last one (later markers
    removed, one undo); otherwise the markers stay and the card notes "Using the official time ... (video ...)".
-   Points (A5, C4/3, D2/1, M/NS/P -10, never below 0), time (official or video) and hit factor with 4 decimals;
-   a hint when detected shots and scored rounds differ. The power factor is remembered; hits are per clip.
-5. Overlay style: Timer / Timer + splits / Full HUD, corner, size, par result, hit factor result, keep audio. After
-   the last shot the HUD shows the HF panel in the timer's column (below the timer for top corners, above it for
-   bottom corners), shrunk if needed so it never covers the splits panel or timeline; an official time replaces
-   the timer's final value.
-6. Export: Transformer at the source resolution and frame rate, HUD drawn per frame from `Hud.at(t - beep)`,
-   saved to `Movies/Thunderclap` via MediaStore (`IS_PENDING`), progress + cancel; original untouched.
+   Points (A5, C4/3, D2/1, M/NS/P -10, never below 0), time (official, or video rounded to the 0.01 s shown) and
+   hit factor with 4 decimals; a hint when detected shots and scored rounds differ. The power factor and the
+   Outdoor/Indoor preset are remembered; switching the preset after editing markers asks first (Undo restores).
+5. Overlay style: Timer only / + Splits / + Timeline, corner, size, par result (or "Set par"), hit factor result,
+   Thunderclap label, keep audio, Trim to the run (default on), export size. After the last shot the HUD shows the HF panel in the timer's column
+   (below the timer for top corners, above it for bottom corners), shrunk if needed so it never covers the splits
+   panel or timeline; an official time replaces the timer's final value. The preview stays fixed above the settings.
+6. Export: Transformer, H.264, at 720p (default) or up to 1080p (sources above 720p; `Presentation` scales before
+   the overlay, so every GPU texture is output-sized), source frame rate, HUD drawn from `Hud.at(t - beep)` and
+   redrawn only when it changes (`HudFrameKey`). The preview player is stopped while it renders. MP4 timestamps and
+   `DATE_TAKEN` are set to now (the export sorts as new in the gallery), and an `mdta` key marks it as an export.
+   Trim to the run (`ExportTrim`): a `ClippingConfiguration` from 2 s before the beep to 3 s after the last shot
+   (clamped to the clip), so the result card stays up for 3 s; the overlay times frames from clip start + frame
+   time. Media3 1.11.1 drops the source's AAC encoder-delay edit when it passes the audio of a clip trimmed after 0
+   (iPhone-style AAC, 2112 samples: 41 ms late); `Mp4AudioEdit` copies the source's audio `elst` media time into
+   the export before it is saved (measured: -7 ms; a Pixel clip without that edit: -3 ms; re-encoding the audio
+   was 58 ms late). The time left comes from `EtaEstimator`: the run (beep to last shot, HUD redrawn every frame)
+   and the static tail after it are timed separately, and the tail is guessed at 0.3x the run's cost until reached. Saved to `Movies/Thunderclap` via
+   MediaStore (`IS_PENDING`); original untouched. Progress shows on the overlay screen, in place of the Export
+   button on the analysis screen, and in a foreground-service notification (`ExportService`, Cancel action;
+   "Video saved" with Share when it finishes in the background). After a save the overlay screen's bottom bar is
+   Open (own task) + Share and the card offers Export again; changing markers, hits, style, size or trim brings
+   the Export button back. Cancel says so.
 7. Full screen (player button, mockup s9): the same player view (moved with `movableContentOf`, so no decoder
    surface swap) fills the screen with the HUD in the export style; tap shows/hides the controls (auto-hide after
    3 s while playing), double tap plays/pauses, scrub bar with beep/shot ticks. Landscape clips request
    `SENSOR_LANDSCAPE` and the system bars hide; both are restored on exit, and a rotation keeps the player state
-   (ViewModel) and the full-screen flag (saveable).
+   (ViewModel) and the full-screen flag (saveable). A new player surface (rotation, moving the pane) gets a frame
+   again: in place, or the last frame when the clip has ended (it stayed black there).
+8. Saved work: every change on a clip (markers, preset, par, hits, official time) is saved per clip
+   (`VideoSessionStore`, 20 most recent, times and counts only) and restored when the same clip is opened again
+   (matched by uri or by duration + size + file size), with a "Picked up where you left off" note; the intro
+   screen offers "Continue" for the last one, the overflow menu "Start over". Back never loses work.
+9. Landscape: video on the left, the cards scroll on the right; compact bottom bar.
 
 ### Phone formats
 - Audio is decoded to mono float at the track's own rate (44.1/48 kHz, mono/stereo/multichannel averaged; AAC, Opus

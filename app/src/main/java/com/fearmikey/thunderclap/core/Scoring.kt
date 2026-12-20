@@ -91,7 +91,11 @@ data class Scorecard(
 ) {
     val points: Int get() = HitFactor.points(hits, powerFactor)
 
-    fun timeMs(string: ShotString): Long? = officialTimeMs ?: string.totalMs
+    /**
+     * Stage time: the official time, else the video time rounded to the 0.01 s shown everywhere
+     * (a timer reads 7.54, so the hit factor is points / 7.54, not / 7.535).
+     */
+    fun timeMs(string: ShotString): Long? = officialTimeMs ?: string.totalMs?.let { Math.floorDiv(it + 5, 10) * 10 }
 
     fun hitFactor(string: ShotString): Double? = HitFactor.of(points, timeMs(string))
 
