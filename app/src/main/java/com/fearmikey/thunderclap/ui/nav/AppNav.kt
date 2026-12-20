@@ -29,7 +29,8 @@ sealed interface Dest {
     data class Setup(val mode: FireMode, val entry: SetupEntry) : Dest
     /** Running and result screen. */
     data object Timer : Dest
-    data object Drill : Dest
+    /** Drill editor for [drillId], or a new drill when null. */
+    data class Drill(val drillId: String?) : Dest
     data object Settings : Dest
     data object History : Dest
     data class Review(val sessionId: String) : Dest
@@ -39,7 +40,7 @@ sealed interface Dest {
         Home -> "home"
         is Setup -> "setup:${mode.name}:${entry.name}"
         Timer -> "timer"
-        Drill -> "drill"
+        is Drill -> "drill:" + drillId.orEmpty()
         Settings -> "settings"
         History -> "history"
         is Review -> "review:$sessionId"
@@ -49,7 +50,7 @@ sealed interface Dest {
     companion object {
         fun decode(s: String): Dest = when {
             s == "timer" -> Timer
-            s == "drill" -> Drill
+            s.startsWith("drill:") -> Drill(s.removePrefix("drill:").ifEmpty { null })
             s == "settings" -> Settings
             s == "history" -> History
             s.startsWith("setup:") -> s.split(':').let { p ->
@@ -96,7 +97,7 @@ fun AppNav(vm: TimerViewModel) {
                 is Dest.Setup -> SetupScreen(
                     vm, d.mode, d.entry,
                     onExit = ::pop,
-                    onOpenDrillEditor = { push(Dest.Drill) },
+                    onOpenDrillEditor = { id -> push(Dest.Drill(id)) },
                     onStarted = {
                         resetTo(Dest.Timer)
                         vm.start()
@@ -108,8 +109,9 @@ fun AppNav(vm: TimerViewModel) {
                     onReview = { push(Dest.Review(it)) },
                     onChangeDrill = { push(Dest.Setup(vm.settings.value.fireMode, SetupEntry.CHANGE_DRILL)) },
                     onOpenHistory = { push(Dest.History) },
+                    onOpenSettings = { push(Dest.Settings) },
                 )
-                Dest.Drill -> DrillScreen(vm, onBack = ::pop)
+                is Dest.Drill -> DrillScreen(vm, d.drillId, onBack = ::pop)
                 Dest.Settings -> SettingsScreen(vm, onBack = ::pop)
                 Dest.History -> HistoryScreen(vm, onBack = ::pop, onOpen = { push(Dest.Review(it)) })
                 is Dest.Review -> ReviewScreen(vm, d.sessionId, onBack = ::pop, onAnalyzeVideo = { push(Dest.Video(it)) })

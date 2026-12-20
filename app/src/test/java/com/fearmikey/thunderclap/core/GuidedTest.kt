@@ -148,7 +148,9 @@ class DrillInfoTest {
         assertTrue(DrillInfo.hasReload(DrillPresets.fast))
         assertTrue(DrillInfo.hasReload(DrillPresets.elPresidente))
         assertFalse(DrillInfo.hasReload(DrillPresets.billDrill))
-        assertFalse(DrillInfo.hasReload(DrillPresets.fast.copy(parTimesMs = listOf(4_000))))
+        // A new par keeps F.A.S.T. a F.A.S.T. (description + RELOAD tag stay); a new shot count doesn't.
+        assertTrue(DrillInfo.hasReload(DrillPresets.fast.copy(parTimesMs = listOf(4_000))))
+        assertFalse(DrillInfo.hasReload(DrillPresets.fast.copy(expectedShots = 4)))
     }
 }
 

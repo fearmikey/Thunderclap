@@ -19,13 +19,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.VolumeDown
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.delay
+import com.fearmikey.thunderclap.core.VolumeCheck
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,9 +81,9 @@ fun stepLabel(s: SetupStep): String = stringResource(
 
 private val stepText = TextStyle(fontFamily = Condensed, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 1.3.sp)
 
-/** "1 HEAR ——— 2 DRILL ——— 3 GO": done steps get a check, the current one the mode's accent. */
+/** "1 HEAR ——— 2 DRILL ——— 3 GO": done steps get a check (a dash when skipped), the current one the mode's accent. */
 @Composable
-fun Stepper(steps: List<SetupStep>, current: SetupStep, mode: FireMode) {
+fun Stepper(steps: List<SetupStep>, current: SetupStep, mode: FireMode, skipped: Set<SetupStep> = emptySet()) {
     val at = steps.indexOf(current)
     // Four labeled steps need the mockups' 412 dp; narrower phones label only the current step.
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -104,7 +111,8 @@ fun Stepper(steps: List<SetupStep>, current: SetupStep, mode: FireMode) {
                     },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (done) Icon(Icons.Rounded.Check, stringResource(R.string.cd_step_done, label), Modifier.size(15.dp), tint = Tc.Ink)
+                    if (done && s in skipped) Icon(Icons.Rounded.Remove, stringResource(R.string.cd_step_skipped, label), Modifier.size(15.dp), tint = Tc.Muted)
+                    else if (done) Icon(Icons.Rounded.Check, stringResource(R.string.cd_step_done, label), Modifier.size(15.dp), tint = Tc.Ink)
                     else Text("${i + 1}", style = stepText.copy(fontSize = 12.sp, letterSpacing = 0.sp), color = if (on) onAccentOf(mode) else Tc.Dim)
                 }
                 if (on || !compact) {
@@ -246,6 +254,63 @@ fun SetupBottomBar(
                 Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = fg)
             }
         }
+    }
+}
+
+/**
+ * HEAR before 3 shots were heard: what it's waiting for as plain status text (a disabled pill read as a
+ * button that did nothing) and a real "Do this later" button.
+ */
+@Composable
+fun HearBottomBar(status: String, listening: Boolean, later: String, onLater: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 10.dp, bottom = 14.dp).height(60.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(if (listening) Tc.Live else Tc.Dim))
+        Text(
+            status, color = Tc.Muted, maxLines = 2, modifier = Modifier.weight(1f),
+            style = TextStyle(fontFamily = Condensed, fontWeight = FontWeight.Bold, fontSize = 15.sp, letterSpacing = 1.5.sp),
+        )
+        val shape = RoundedCornerShape(30.dp)
+        Box(
+            Modifier.height(52.dp).clip(shape).border(1.5.dp, Tc.Live, shape)
+                .clickable(role = Role.Button, onClick = onLater).padding(horizontal = 18.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(later, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Tc.Ink, maxLines = 1) }
+    }
+}
+
+/** "Phone media volume is low" note: the start beep plays on the media stream, so a muted phone is silent. */
+@Composable
+fun VolumeWarning(level: VolumeCheck.Level, percent: Int, modifier: Modifier = Modifier) {
+    if (level == VolumeCheck.Level.OK) return
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier.fillMaxWidth().clip(shape).background(Tc.Live.copy(alpha = 0.12f))
+            .border(1.dp, Tc.Live.copy(alpha = 0.4f), shape).padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val muted = level == VolumeCheck.Level.MUTED
+        Icon(
+            if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeDown, null,
+            Modifier.size(20.dp), tint = Tc.Live,
+        )
+        Text(
+            if (muted) stringResource(R.string.volume_muted) else stringResource(R.string.volume_low, percent),
+            fontSize = 13.sp, lineHeight = 18.sp, color = Tc.Ink,
+        )
+    }
+}
+
+/** The phone's media volume (0..1), re-read every second while shown (cheap; no receiver needed). */
+@Composable
+fun rememberMediaVolume(read: () -> Float): State<Float> = produceState(read()) {
+    while (true) {
+        value = read()
+        delay(1_000)
     }
 }
 

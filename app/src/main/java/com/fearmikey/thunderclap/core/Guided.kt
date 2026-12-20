@@ -115,16 +115,65 @@ fun Drill.withLastPar(ms: Long): Drill {
     return copy(parTimesMs = parTimesMs.dropLast(1).filter { it < ms } + ms)
 }
 
-/** Built-in drills the guided setup describes with their own text; edited copies get a generated summary. */
+/** Quick par editor: [ms] replaces the last par, null removes it. */
+fun Drill.withQuickPar(ms: Long?): Drill = if (ms == null) copy(parTimesMs = parTimesMs.dropLast(1)) else withLastPar(ms)
+
+/** Typed par times. */
+object ParInput {
+    const val MIN_MS = 100L
+    const val MAX_MS = 300_000L
+
+    /** "2.5" / "2,50" / " 4 " seconds -> ms; null unless between 0.10 and 300 s. */
+    fun parse(text: String): Long? =
+        text.trim().replace(',', '.').toDoubleOrNull()?.let { Math.round(it * 1000) }?.takeIf { it in MIN_MS..MAX_MS }
+}
+
+/** The beep plays on the media stream: warn on GO / Beep & detection when the phone's media volume is low. */
+object VolumeCheck {
+    enum class Level { OK, LOW, MUTED }
+
+    const val LOW_BELOW = 0.3f
+
+    fun level(mediaFraction: Float): Level = when {
+        mediaFraction <= 0f -> Level.MUTED
+        mediaFraction < LOW_BELOW -> Level.LOW
+        else -> Level.OK
+    }
+}
+
+/**
+ * Built-in drills. Their description and tags stay while the name and shot count are unchanged (a new par
+ * or start delay doesn't make F.A.S.T. a different drill); edits can always be reset to the default.
+ */
 object DrillInfo {
     private val reloads = setOf(DrillPresets.fast.id, DrillPresets.elPresidente.id)
 
-    /** The preset [d] still matches (same id, name, shot count and pars), or null for custom/edited drills. */
-    fun preset(d: Drill): Drill? = DrillPresets.all.firstOrNull {
-        it.id == d.id && it.name == d.name && it.expectedShots == d.expectedShots && it.parTimesMs == d.parTimesMs
-    }
+    /** The built-in drill with [id], or null for drills the user made. */
+    fun builtIn(id: String): Drill? = DrillPresets.all.firstOrNull { it.id == id }
+
+    fun isBuiltIn(d: Drill): Boolean = builtIn(d.id) != null
+
+    /** The preset [d] still is (same id, name and shot count), or null for custom drills and renamed/reshaped presets. */
+    fun preset(d: Drill): Drill? = builtIn(d.id)?.takeIf { it.name == d.name && it.expectedShots == d.expectedShots }
 
     fun hasReload(d: Drill): Boolean = preset(d)?.id in reloads
+
+    /** [d] is a built-in drill that differs from its default (fire mode aside: that comes from the home screen). */
+    fun isModified(d: Drill): Boolean = builtIn(d.id)?.let { it.copy(fireMode = d.fireMode) != d } ?: false
+
+    /** The default of built-in [d] (keeping its fire mode), or [d] itself for custom drills. */
+    fun resetToDefault(d: Drill): Drill = builtIn(d.id)?.copy(fireMode = d.fireMode) ?: d
+
+    /**
+     * Name for a new drill: [pattern] with the number of the user's own drills + 1 ("My drill 1" for the first),
+     * skipping numbers whose name is already taken.
+     */
+    fun newDrillName(drills: List<Drill>, pattern: (Int) -> String): String {
+        val names = drills.map { it.name }.toSet()
+        var n = drills.count { !isBuiltIn(it) } + 1
+        while (pattern(n) in names) n++
+        return pattern(n)
+    }
 }
 
 /** Dry-fire MODE step: sets the click sensitivity from test clicks heard at full sensitivity. */

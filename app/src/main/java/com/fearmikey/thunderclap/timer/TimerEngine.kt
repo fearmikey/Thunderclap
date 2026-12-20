@@ -41,6 +41,10 @@ data class FinishedString(
     val parTimesMs: List<Long>,
     val delayMs: Long,
     val beepSource: BeepSource,
+    /** Ended by itself because nothing was heard. */
+    val heardNothing: Boolean = false,
+    /** Interrupted by the user (Pause, End, leaving) before any shot: not worth keeping. */
+    val discard: Boolean = false,
 )
 
 /** What the timer screen draws. [nowMs] is the engine clock for the running elapsed time. */
@@ -79,7 +83,8 @@ data class RunParams(
  */
 class TimerEngine(private val micFactory: () -> MicSource) {
     private sealed interface Cmd {
-        data object Stop : Cmd
+        /** [keepEmpty]: a string stopped before any shot is still kept (live STOP), else discarded. */
+        data class Stop(val keepEmpty: Boolean) : Cmd
         data object NextRep : Cmd
     }
 
@@ -97,13 +102,22 @@ class TimerEngine(private val micFactory: () -> MicSource) {
     fun start(p: RunParams) {
         if (isRunning) return
         cmds.clear()
+        // Show STAND BY at once: the worker needs a moment to open the mic, and the old READY screen
+        // with its START button flashing in between looked like a second press was needed.
+        _snapshot.value = EngineSnapshot(
+            timer = TimerState(phase = Phase.DELAY, stringNumber = p.lastStringNumber + 1),
+            listening = p.drill.listens,
+        )
         worker = thread(name = "tc-engine") {
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
-            try { Run(p).loop() } catch (e: Exception) { Log.e(TAG, "engine crashed", e) }
+            try { Run(p).loop() } catch (e: Exception) {
+                Log.e(TAG, "engine crashed", e)
+                _snapshot.value = _snapshot.value.copy(timer = _snapshot.value.timer.copy(phase = Phase.IDLE), listening = false)
+            }
         }
     }
 
-    fun stop() { cmds += Cmd.Stop }
+    fun stop(keepEmpty: Boolean = true) { cmds += Cmd.Stop(keepEmpty) }
     fun nextRep() { cmds += Cmd.NextRep }
 
     /** Clears the shown string (Reset). Ignored while a run is active. */
@@ -147,6 +161,8 @@ class TimerEngine(private val micFactory: () -> MicSource) {
         private var latencyMs = 0L
         private val pending = ArrayList<Long>()
         private var lastPublish = 0L
+        /** Set while a user Stop is dispatched: whether a string without shots is kept. */
+        private var stopKeepsEmpty: Boolean? = null
 
         private fun nowMs(): Long =
             if (mic != null) SampleClock.msOf(samplePos, sr) else (System.nanoTime() - startNanos) / 1_000_000
@@ -162,7 +178,7 @@ class TimerEngine(private val micFactory: () -> MicSource) {
         fun loop() {
             val micOk = mic?.start() ?: true
             if (!micOk) {
-                _snapshot.value = _snapshot.value.copy(micFailed = true, listening = false)
+                _snapshot.value = _snapshot.value.copy(timer = state.copy(phase = Phase.IDLE), micFailed = true, listening = false)
                 return
             }
             player.open()
@@ -205,13 +221,15 @@ class TimerEngine(private val micFactory: () -> MicSource) {
 
         private fun handle(c: Cmd) {
             when (c) {
-                Cmd.Stop -> {
+                is Cmd.Stop -> {
                     if (state.phase == Phase.RUNNING && !resolved) resolveBeep(final = true)
+                    stopKeepsEmpty = c.keepEmpty
                     dispatch(TimerEvent.Stop(nowMs()))
                 }
                 Cmd.NextRep -> {
                     if (state.phase == Phase.RUNNING) {
                         if (!resolved) resolveBeep(final = true)
+                        stopKeepsEmpty = false
                         dispatch(TimerEvent.Stop(nowMs()))
                     }
                     if (state.phase != Phase.DELAY && state.phase != Phase.RUNNING) {
@@ -328,12 +346,18 @@ class TimerEngine(private val micFactory: () -> MicSource) {
                     parWindows.add(at - SampleClock.sampleOf(30, sr), at + SampleClock.sampleOf(player.durationMs + 80L, sr))
                 }
                 TimerEffect.StringFinished -> {
+                    val byUser = stopKeepsEmpty != null
                     _finished.tryEmit(
-                        FinishedString(state.stringNumber, state.shotsMs, drill.parTimesMs, delayMs, beepSource)
+                        FinishedString(
+                            state.stringNumber, state.shotsMs, drill.parTimesMs, delayMs, beepSource,
+                            heardNothing = state.heardNothing,
+                            discard = byUser && stopKeepsEmpty == false && state.shotsMs.isEmpty(),
+                        )
                     )
                     scheduledBeepMs = null
                 }
             }
+            stopKeepsEmpty = null
         }
 
         private fun publish(force: Boolean = false, listening: Boolean = mic != null) {
