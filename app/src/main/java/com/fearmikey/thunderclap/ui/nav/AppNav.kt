@@ -72,6 +72,7 @@ fun AppNav(vm: TimerViewModel) {
                     onOpenSettings = { push(Dest.Settings) },
                     onOpenHistory = { push(Dest.History) },
                     onReview = { push(Dest.Review(it)) },
+                    onScoreVideo = { push(Dest.Video(emptyList())) },
                 )
                 Dest.Drill -> DrillScreen(vm, onBack = ::pop)
                 Dest.Settings -> SettingsScreen(vm, onBack = ::pop)

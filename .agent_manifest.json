@@ -48,11 +48,14 @@
       "emulator_testing": "debug build: adb shell am start -n com.fearmikey.thunderclap/.MainActivity --ez debug_file_mic true; files/mic.pcm from scripts/make-test-pcm.py"
     },
     "video": {
-      "pick_and_analyze": "PickVisualMedia(VideoOnly) -> VideoAnalysisViewModel.open -> VideoProbe + AudioDecoder -> VideoAnalysis.beepCandidates -> markersFromBeep (DetectionConfig preset Outdoor/Indoor)",
+      "pick_and_analyze": "PickVisualMedia(VideoOnly) -> VideoAnalysisViewModel.open -> VideoProbe + AudioDecoder -> VideoAnalysis.beepCandidates -> markersFromBeep (VideoShotDetector on the high-band envelope, cached per clip and reused for beep/preset changes; Outdoor/Indoor)",
+      "standalone_entry": "Timer home top bar 'Score a video' (TimerScreen AppBar -> AppNav Dest.Video(emptyList())): no session, drill or par needed; History -> Review -> Analyze video still passes the drill par",
       "edit_markers": "WaveformScrubber gestures -> VideoAnalysisViewModel.moveShot/removeShot/addShot/moveBeep/pickBeep/setBeepAt (undo stack) -> VideoMarkers.toShotString(par)",
-      "preview_hud": "PlayerClock position -> HudRenderer.draw(Hud.at(position - beep)) over the PlayerSurface",
-      "overlay_style": "OverlayScreen -> OverlayStyle (layout, corner, size, par result, keep audio) persisted by OverlayPrefs",
-      "export": "OverlayExporter: Transformer + OverlayEffect(HudCanvasOverlay) -> cache mp4 -> MediaStore Movies/Thunderclap (IS_PENDING 1 -> 0)",
+      "scoring": "ScoringCard (s7, below the splits): Major/Minor, A/C/D/M/NS/P counters (tap +1, minus or long press -1), optional official time -> VideoAnalysisViewModel.addHit/setPowerFactor/setOfficialTime -> VideoUiState.score (core Scorecard); official time snaps the string with VideoMarkers.snappedToOfficial (one undoable edit) or shows a note; power factor persisted by OverlayPrefs",
+      "preview_hud": "PlayerClock position -> HudRenderer.draw(Hud.at(position - beep), score) over the PlayerSurface",
+      "overlay_style": "OverlayScreen -> OverlayStyle (layout, corner, size, par result, hit factor result, keep audio) persisted by OverlayPrefs",
+      "export": "OverlayExporter: Transformer + OverlayEffect(HudCanvasOverlay with the Scorecard) -> cache mp4 -> MediaStore Movies/Thunderclap (IS_PENDING 1 -> 0)",
+      "score_panel": "HudRenderer draws the HF panel (HF, points · time · power factor, hit counts) after the last shot when hits were entered and showScore is on; OverlayLayout.place puts it in the timer's column (below for top corners, above for bottom) and shrinks it (>= MIN_SCORE_SCALE) to clear the splits and timeline; an official time replaces the timer panel's final value",
       "no_audio_or_no_beep": "AnalysisIssue NO_AUDIO / NO_BEEP cards with 'Set beep at playhead'; shots then added with +",
       "test_asset": "scripts/make-test-video.py"
     }
@@ -89,23 +92,26 @@
       "scripts": "scripts/make-test-pcm.py (synthetic mic recording for FileMicSource)"
     },
     "video": {
-      "app/src/main/java/com/fearmikey/thunderclap/core/VideoAnalysis.kt": "VideoAudio (decoded mono PCM + media time of sample 0), VideoAnalysis (beep candidates, markers from a beep with burst-peak loudness filter for lossy audio, manual beep at playhead), PcmMix (MediaCodec PCM 16-bit/float interleaved -> mono)",
-      "app/src/main/java/com/fearmikey/thunderclap/core/VideoMarkers.kt": "VideoMarkers (beep + shots in media ms, edit ops, ShotString), WaveWindow (visible waveform slice, px<->ms, zoom, follow), Waveform (1 ms envelope, peaks, sqrt display scale, marker hit test), MediaTime (0:04.21 formats, ETA)",
-      "app/src/main/java/com/fearmikey/thunderclap/core/OverlayLayout.kt": "HudLayout / HudCorner / OverlayStyle and OverlayLayout: HUD geometry in units (1% of frame width), corner placement, split rows, timeline span; shared by preview and export",
-      "app/src/main/java/com/fearmikey/thunderclap/video/AudioDecoder.kt": "MediaExtractor + MediaCodec (sync) -> VideoAudio at the native sample rate; NoAudioTrackException",
+      "app/src/main/java/com/fearmikey/thunderclap/core/VideoAnalysis.kt": "VideoAudio (decoded mono PCM + media time of sample 0), VideoAnalysis (beep candidates, markers from a beep via VideoShotDetector trimmed to the string, manual beep at playhead), PcmMix (MediaCodec PCM 16-bit/float interleaved -> mono)",
+      "app/src/main/java/com/fearmikey/thunderclap/core/VideoShotDetector.kt": "VideoDetectionConfig (rise, echo gap, loudness, after-beep hold-off, pause/end-gap string rules; Indoor preset) + VideoShotDetector: high-band (>2 kHz) log-energy jumps on a 2.5 ms FFT envelope, sample-accurate onsets, loudness filter, stringLength (where the string ends)",
+      "app/src/main/java/com/fearmikey/thunderclap/core/Scoring.kt": "PowerFactor, Hits, HitZone, HitFactor (USPSA/IPSC: A5, C4/3, D2/1, M/NS/P -10, floor 0, 4-decimal format), Scorecard (hits, power factor, official time; time/HF/rounds mismatch against a ShotString), OfficialTime (parse, nearest shot within 150 ms)",
+      "app/src/main/java/com/fearmikey/thunderclap/core/VideoMarkers.kt": "VideoMarkers (beep + shots in media ms, edit ops, snappedToOfficial, ShotString), WaveWindow (visible waveform slice, px<->ms, zoom, follow), Waveform (1 ms envelope, peaks, sqrt display scale, marker hit test), MediaTime (0:04.21 formats, ETA)",
+      "app/src/main/java/com/fearmikey/thunderclap/core/OverlayLayout.kt": "HudLayout / HudCorner / OverlayStyle (incl. showScore) and OverlayLayout: HUD geometry in units (1% of frame width), corner placement, score panel placement + scale, split rows, timeline span; shared by preview and export",
+      "app/src/main/java/com/fearmikey/thunderclap/video/AudioDecoder.kt": "MediaExtractor + MediaCodec (sync) -> VideoAudio at the native sample rate, sample 0 at the first input frame's time (negative edit-list priming = 0); NoAudioTrackException",
       "app/src/main/java/com/fearmikey/thunderclap/video/VideoProbe.kt": "VideoInfo (duration, displayed size with rotation, fps, has audio, '720p30' label)",
-      "app/src/main/java/com/fearmikey/thunderclap/video/HudRenderer.kt": "HudLabels (HUD strings from resources) + HudRenderer: the one android.graphics HUD drawing routine (timer panel, splits panel, timeline, par pill) used by the Compose preview and the export",
+      "app/src/main/java/com/fearmikey/thunderclap/video/HudRenderer.kt": "HudLabels (HUD strings from resources) + HudRenderer: the one android.graphics HUD drawing routine (timer panel, splits panel, timeline, par pill, hit factor panel) used by the Compose preview and the export",
       "app/src/main/java/com/fearmikey/thunderclap/video/OverlayExporter.kt": "HudCanvasOverlay (CanvasOverlay drawing Hud.at(frame time - beep)) + OverlayExporter (Transformer with OverlayEffect, H.264, setRemoveAudio, progress, cancel, retry on a failing decoder; MediaStore Movies/Thunderclap with IS_PENDING, row deleted on failure)",
       "app/src/main/java/com/fearmikey/thunderclap/video/CodecFallback.kt": "MediaCodecSelector that skips decoders which failed at runtime in this process (player + export retry with the next decoder)",
-      "app/src/main/java/com/fearmikey/thunderclap/video/OverlayPrefs.kt": "SharedPreferences 'video_overlay': last OverlayStyle",
-      "app/src/main/java/com/fearmikey/thunderclap/video/VideoAnalysisViewModel.kt": "VideoUiState / ExportState; owns the preview ExoPlayer, decode + analysis jobs, marker edits with undo, preset/par, style, export lifecycle",
+      "app/src/main/java/com/fearmikey/thunderclap/video/OverlayPrefs.kt": "SharedPreferences 'video_overlay': last OverlayStyle and power factor",
+      "app/src/main/java/com/fearmikey/thunderclap/video/VideoAnalysisViewModel.kt": "VideoUiState / ExportState; owns the preview ExoPlayer, decode + analysis jobs (shot envelope cached per clip), marker edits with undo, preset/par, scoring (hits, power factor, official time snap), style, export lifecycle",
       "app/src/main/java/com/fearmikey/thunderclap/ui/video/VideoAnalysisRoute.kt": "Public entry VideoAnalysisRoute(onBack, parTimesMs): photo picker, empty state, analysis <-> overlay screens sharing one movable VideoPane, leave-while-exporting confirm",
-      "app/src/main/java/com/fearmikey/thunderclap/ui/video/AnalysisScreen.kt": "s7: top bar, video pane, beep status card (Change dialog, manual beep), no-audio/no-beep cards, waveform card with zoom, split chips (+ add at playhead), detection preset chips, par dialog, Style/Export actions, undo snackbar",
+      "app/src/main/java/com/fearmikey/thunderclap/ui/video/AnalysisScreen.kt": "s7: top bar, video pane, beep status card (Change dialog, manual beep), no-audio/no-beep cards, waveform card with zoom, split chips (+ add at playhead), detection preset chips, par dialog, scoring card, Style/Export actions, undo snackbars",
+      "app/src/main/java/com/fearmikey/thunderclap/ui/video/ScoringCard.kt": "SCORING card: Minor/Major segments, hit counters (tap +1, minus/long press -1; A green, M/NS/P red), official time field (applies on Done or leaving the field, clearing returns to the video time), note when it differs from the video, points/time/HF summary, rounds mismatch hint",
       "app/src/main/java/com/fearmikey/thunderclap/ui/video/WaveformScrubber.kt": "Waveform canvas: BEEP + numbered shot markers, playhead; tap marker chip = remove, drag marker = move, tap/drag elsewhere = scrub",
       "app/src/main/java/com/fearmikey/thunderclap/ui/video/VideoPane.kt": "PlayerClock (~30 fps position poll), PaneArgs, VideoPane (16:9 frame, PlayerSurface TextureView, HUD Canvas via HudRenderer, play/time controls)",
-      "app/src/main/java/com/fearmikey/thunderclap/ui/video/OverlayScreen.kt": "s8: layout segments, corner picker, size slider, par result + keep audio switches, export progress/ETA/cancel, saved/failed cards, keep screen on while exporting",
+      "app/src/main/java/com/fearmikey/thunderclap/ui/video/OverlayScreen.kt": "s8: layout segments, corner picker, size slider, par result + hit factor result + keep audio switches, export progress/ETA/cancel, saved/failed cards, keep screen on while exporting",
       "app/src/main/java/com/fearmikey/thunderclap/ui/video/VideoWidgets.kt": "Shared video-screen pieces styled with Tc tokens (card, section label, buttons, round action, setting row, switch)",
-      "app/src/debug/java/com/fearmikey/thunderclap/video/DebugVideoEntryActivity.kt": "Debug-only direct entry to the video screen (adb am start ... --es par 2.00); the app reaches it from Review -> Analyze video",
+      "app/src/debug/java/com/fearmikey/thunderclap/video/DebugVideoEntryActivity.kt": "Debug-only direct entry to the video screen (adb am start ... --es par 2.00); the app reaches it from the timer top bar (Score a video) and Review -> Analyze video",
       "app/src/main/res/values/strings_video.xml": "All video analysis/overlay/HUD strings",
       "scripts/make-test-video.py": "Builds a synthetic test clip (testsrc2 + python-synthesized beep at 4.21 s, 6 shots, neighbor-bay shot) and prints the ground truth"
     }
@@ -117,7 +123,9 @@
   "tests": {
     "unit": "app/src/test/java/com/fearmikey/thunderclap/core/CoreTest.kt (synthetic audio: shots, echoes, clicks, beeps at 16/44.1/48 kHz; ShotString, Drill, TimerMachine, Hud, ToneSynth)",
     "unit_live_timer": "app/src/test/java/com/fearmikey/thunderclap/data/LiveTimerTest.kt (sample clock, ring, beep alignment, tone check, mute windows, end-to-end string on the sample clock, meter, drill/session JSON, CSV)",
-    "unit_video": "app/src/test/java/com/fearmikey/thunderclap/core/VideoCoreTest.kt (VideoMarkers, WaveWindow, Waveform, MediaTime, OverlayLayout, VideoAnalysis on synthetic clips incl. soft-attack shots and an audio start offset, PcmMix)"
+    "unit_video": "app/src/test/java/com/fearmikey/thunderclap/core/VideoCoreTest.kt (VideoMarkers, WaveWindow, Waveform, MediaTime, OverlayLayout, VideoAnalysis on synthetic clips incl. soft-attack shots and an audio start offset, PcmMix)",
+    "unit_scoring": "app/src/test/java/com/fearmikey/thunderclap/core/ScoringTest.kt (hit factor points/format, Scorecard, OfficialTime, VideoShotDetector on synthetic phone audio) + ScorePanelLayoutTest.kt (score panel placement: portrait/landscape frames, all corners, sizes 60-150%, no overlap, official time snap)",
+    "real_clip_report": "app/src/test/java/com/fearmikey/thunderclap/core/RealClipReport.kt: opt-in report on private real clips (THUNDERCLAP_REAL_CLIPS dir of mono f32 files); skipped otherwise"
   },
   "known_gaps_and_stubs": []
 }

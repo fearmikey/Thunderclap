@@ -45,7 +45,7 @@ object AudioDecoder {
 
             var out = FloatArray(((durationUs / 1_000_000.0 + 1) * sampleRate).toInt().coerceIn(sampleRate, 64 * 1024 * 1024))
             var count = 0
-            var firstPtsUs = -1L
+            var firstInputUs = Long.MIN_VALUE
             val info = MediaCodec.BufferInfo()
             var inputDone = false
             var outputDone = false
@@ -60,6 +60,7 @@ object AudioDecoder {
                             codec.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             inputDone = true
                         } else {
+                            if (firstInputUs == Long.MIN_VALUE) firstInputUs = extractor.sampleTime
                             codec.queueInputBuffer(inIdx, 0, size, extractor.sampleTime, 0)
                             if (durationUs > 0) onProgress((extractor.sampleTime.toFloat() / durationUs).coerceIn(0f, 1f))
                             extractor.advance()
@@ -76,7 +77,6 @@ object AudioDecoder {
                     }
                     outIdx >= 0 -> {
                         if (info.size > 0) {
-                            if (firstPtsUs < 0) firstPtsUs = info.presentationTimeUs
                             val buf = codec.getOutputBuffer(outIdx)!!
                             buf.position(info.offset); buf.limit(info.offset + info.size)
                             val isFloat = encoding == AudioFormat.ENCODING_PCM_FLOAT
@@ -92,7 +92,12 @@ object AudioDecoder {
             }
             onProgress(1f)
             if (count == 0) throw NoAudioTrackException()
-            return VideoAudio(out.copyOf(count), sampleRate, (firstPtsUs.coerceAtLeast(0)) / 1000)
+            // Sample 0 is the first input frame's media time. AAC tracks whose edit list starts
+            // negative (encoder priming, e.g. -2112 samples) decode with the priming already dropped,
+            // so they start at 0; the first output buffer's timestamp is not reliable there (Codec2
+            // reported +20 ms on such a clip, which shifted every marker by 20 ms against the video).
+            val startUs = if (firstInputUs == Long.MIN_VALUE) 0L else firstInputUs.coerceAtLeast(0)
+            return VideoAudio(out.copyOf(count), sampleRate, startUs / 1000)
         } finally {
             runCatching { codec?.stop() }
             runCatching { codec?.release() }

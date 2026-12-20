@@ -108,7 +108,7 @@ internal fun OverlayScreen(
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(scroll)) {
             // No controls bar here (it would cover the HUD timeline): tap the preview to play or pause.
             pane(
-                PaneArgs(st.string, st.markers.beepMs, style, showControls = false) {
+                PaneArgs(st.string, st.markers.beepMs, style, showControls = false, score = st.score) {
                     if (vm.player.isPlaying) vm.player.pause() else {
                         if (vm.player.playbackState == Player.STATE_ENDED) vm.player.seekTo(0)
                         vm.player.play()
@@ -175,6 +175,14 @@ internal fun OverlayScreen(
                             if (par != null) stringResource(R.string.video_par_result_uses, TimeFormat.seconds(par)) else stringResource(R.string.video_par_result_none),
                         ) {
                             TcSwitch(style.showParResult && par != null, { vm.setStyle(style.copy(showParResult = it)) }, enabled = par != null && !running)
+                        }
+                        RowDivider()
+                        val hasHits = !st.score.hits.isEmpty
+                        SettingRow(
+                            stringResource(R.string.video_score_result),
+                            stringResource(if (hasHits) R.string.video_score_result_on else R.string.video_score_result_none),
+                        ) {
+                            TcSwitch(style.showScore && hasHits, { vm.setStyle(style.copy(showScore = it)) }, enabled = hasHits && !running)
                         }
                         RowDivider()
                         val audio = st.hasAudio && st.info?.hasAudio != false

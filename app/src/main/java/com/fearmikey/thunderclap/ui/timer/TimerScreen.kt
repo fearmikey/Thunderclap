@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -118,6 +119,7 @@ fun TimerScreen(
     onOpenSettings: () -> Unit,
     onOpenHistory: () -> Unit,
     onReview: (String) -> Unit,
+    onScoreVideo: () -> Unit,
 ) {
     val snap by vm.snapshot.collectAsStateWithLifecycle()
     val drill by vm.drill.collectAsStateWithLifecycle()
@@ -169,6 +171,7 @@ fun TimerScreen(
             listening = snap.listening,
             onMode = vm::setFireMode,
             onHistory = onOpenHistory,
+            onScoreVideo = onScoreVideo,
         )
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
@@ -217,7 +220,14 @@ private fun Brand(compact: Boolean) {
 }
 
 @Composable
-private fun AppBar(mode: FireMode, running: Boolean, listening: Boolean, onMode: (FireMode) -> Unit, onHistory: () -> Unit) {
+private fun AppBar(
+    mode: FireMode,
+    running: Boolean,
+    listening: Boolean,
+    onMode: (FireMode) -> Unit,
+    onHistory: () -> Unit,
+    onScoreVideo: () -> Unit,
+) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // The mockups are 412 dp wide; on narrower phones the brand and the mode switch get tighter.
         val compact = maxWidth < 400.dp
@@ -234,7 +244,12 @@ private fun AppBar(mode: FireMode, running: Boolean, listening: Boolean, onMode:
                 Spacer(Modifier.width(8.dp))
             } else {
                 ModeSeg(mode, enabled = !running, compact = compact, onMode = onMode)
-                IconButton(onClick = onHistory, enabled = !running) {
+                // Video scoring works on any clip: no session, drill or par needed.
+                val btn = if (compact) Modifier.size(40.dp) else Modifier
+                IconButton(onClick = onScoreVideo, enabled = !running, modifier = btn) {
+                    Icon(Icons.Rounded.VideoLibrary, stringResource(R.string.cd_score_video), tint = if (running) Tc.Dim else Tc.Ink)
+                }
+                IconButton(onClick = onHistory, enabled = !running, modifier = btn) {
                     Icon(Icons.Rounded.History, stringResource(R.string.cd_history), tint = if (running) Tc.Dim else Tc.Ink)
                 }
             }
