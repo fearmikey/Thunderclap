@@ -22,7 +22,7 @@
     }
   },
   "design": {
-    "mockups": "docs/design/ (Thunderclap UI.html + PNG renders s1-s9, icon.png)",
+    "mockups": "docs/design/ (Thunderclap UI.html + PNG renders s1-s9, icon.png); guided flow: docs/design/guided/ (Guided.html + g1-g7.png)",
     "tokens": "app/src/main/java/com/fearmikey/thunderclap/ui/theme/Theme.kt (Tc colors, Condensed font, Digits styles)",
     "doc": "docs/DESIGN.md"
   },
@@ -32,24 +32,26 @@
     "app/src/main/java/com/fearmikey/thunderclap/core/Detection.kt": "DetectionConfig + presets + calibration math, ShotDetector (streaming onset detector, absolute sample indices, ignoreUntil, keepLoudest), ToneSynth (beep PCM, pitch slider map)",
     "app/src/main/java/com/fearmikey/thunderclap/core/BeepDetector.kt": "BeepDetector (FFT tonality runs, onset + pitch refinement, frequency hint), StringAnalyzer (recording -> beep candidates + ShotString)",
     "app/src/main/java/com/fearmikey/thunderclap/core/TimerMachine.kt": "TimerMachine reducer (IDLE/DELAY/RUNNING/DONE/REST, par beeps, silence/expected-shot stop, auto-repeat) + Hud.at (overlay frame at time t)",
+    "app/src/main/java/com/fearmikey/thunderclap/core/Guided.kt": "Guided flow logic: SetupStep, SetupFlow (per-mode step path, first run vs. straight to GO, dry safety first, edit/restart/changeDrill, back), QuickStart (eligible mode), ParSuggest/ParSuggestion (best-of-session par, 0.05 s grid) + Drill.withLastPar, DrillInfo (unchanged preset + reload tag), ClickTest (dry test-click calibration peak)",
     "app/src/main/java/com/fearmikey/thunderclap/MainActivity.kt": "Single activity, splash, edge-to-edge, sets Compose content",
     "app/src/main/java/com/fearmikey/thunderclap/ThunderclapApp.kt": "Application class"
   },
   "data_flow_pattern": "Mic PCM -> ShotDetector onsets (sample index) -> TimerMachine events (ms on the audio clock) -> TimerState -> UI. Video: picked Uri -> decoded mono PCM -> StringAnalyzer -> editable ShotString -> Hud.at(t) -> preview overlay + Transformer CanvasOverlay export.",
   "feature_map": {
     "live_timer": {
-      "live_timer": "TimerScreen -> TimerViewModel.start -> TimerEngine (AudioRecord + ShotDetector + BeepPlayer) -> TimerMachine -> EngineSnapshot; finished strings -> SessionStore",
+      "live_timer": "SetupScreen GO START (or NEXT STRING / Run it again on TimerScreen) -> TimerViewModel.start -> TimerEngine (AudioRecord + ShotDetector + BeepPlayer) -> TimerMachine -> EngineSnapshot; finished strings -> SessionStore",
+      "guided_flow": "HomeScreen (g1: Live/Dry cards, Score a video, Quick start) -> Dest.Setup(mode) -> SetupScreen walks SetupFlow (live HEAR/DRILL/GO, dry SAFETY/MODE/DRILL/GO; first run per mode, later straight to GO) -> START: completeSetup + vm.start -> Dest.Timer (TimerScreen) -> What next? / best-of-session par suggestion; back returns Home, ending a dry session shows the dry-fire-over reminder",
       "start_beep_timing": "TimerEngine.serviceStartBeep/resolveBeep: provisional -> AudioTrack/AudioRecord timestamps + btDelayMs -> BeepAlign in the mic stream (BeepSource MIC/TIMESTAMP stored per string)",
-      "dry_fire": "FireMode.DRY: click detection with the dry detection config, or par-only (no mic, no permission); reps list, PAUSE/NEXT REP/END",
-      "drills": "DrillScreen -> TimerViewModel.saveDrill/selectDrill -> DrillStore",
-      "beep_and_detection": "SettingsScreen -> SettingsStore (per fire mode preset/config); LevelMonitor for the meter and calibration (DetectionConfig.sensitivityForPeak)",
+      "dry_fire": "FireMode.DRY from the home screen: safety checklist (setting), MODE step sets Drill.clickDetection/autoRepeat/rest; click detection with the dry detection config, or par-only (no mic, no permission); reps list, PAUSE/NEXT REP/END; End/back shows the 'dry fire is over' reminder (setting)",
+      "drills": "SetupScreen DRILL step (cards with preset descriptions, par, tags) -> TimerViewModel.selectDrill (per fire mode last drill); Build your own drill -> DrillScreen -> TimerViewModel.saveDrill -> DrillStore",
+      "beep_and_detection": "SettingsScreen -> SettingsStore (per fire mode preset/config; Dry fire switches; Show setup steps again); LevelMonitor for the meter, the calibration dialog and the HEAR/MODE steps (DetectionConfig.sensitivityForPeak)",
       "history_review": "HistoryScreen/ReviewScreen -> SessionStore; edits via ShotString.withShotRemoved/Added/Moved; CSV via SessionCsv + CreateDocument",
-      "video_entry": "ReviewScreen Analyze video -> Dest.Video -> ui.video.VideoAnalysisRoute(onBack, parTimesMs)",
+      "video_entry": "Home 'Score a video' -> Dest.Video(emptyList()); ReviewScreen Analyze video -> Dest.Video(pars) -> ui.video.VideoAnalysisRoute(onBack, parTimesMs)",
       "emulator_testing": "debug build: adb shell am start -n com.fearmikey.thunderclap/.MainActivity --ez debug_file_mic true; files/mic.pcm from scripts/make-test-pcm.py"
     },
     "video": {
       "pick_and_analyze": "PickVisualMedia(VideoOnly) -> VideoAnalysisViewModel.open -> VideoProbe + AudioDecoder -> VideoAnalysis.beepCandidates -> markersFromBeep (VideoShotDetector on the high-band envelope, cached per clip and reused for beep/preset changes; Outdoor/Indoor)",
-      "standalone_entry": "Timer home top bar 'Score a video' (TimerScreen AppBar -> AppNav Dest.Video(emptyList())): no session, drill or par needed; History -> Review -> Analyze video still passes the drill par",
+      "standalone_entry": "Home screen 'Score a video' row (HomeScreen -> AppNav Dest.Video(emptyList())): no session, drill or par needed; History -> Review -> Analyze video still passes the drill par",
       "edit_markers": "WaveformScrubber gestures -> VideoAnalysisViewModel.moveShot/removeShot/addShot/moveBeep/pickBeep/setBeepAt (undo stack) -> VideoMarkers.toShotString(par)",
       "scoring": "ScoringCard (s7, below the splits): Major/Minor, A/C/D/M/NS/P counters (tap +1, minus or long press -1), optional official time -> VideoAnalysisViewModel.addHit/setPowerFactor/setOfficialTime -> VideoUiState.score (core Scorecard); official time snaps the string with VideoMarkers.snappedToOfficial (one undoable edit) or shows a note; power factor persisted by OverlayPrefs",
       "preview_hud": "PlayerClock position -> HudRenderer.draw(Hud.at(position - beep), score) over the PlayerSurface",
@@ -71,24 +73,28 @@
       },
       "timer": {
         "app/src/main/java/com/fearmikey/thunderclap/timer/TimerEngine.kt": "One worker thread per run: mic read -> ShotDetector -> TimerMachine on the mic sample clock; start beep placed by timestamps (+Bluetooth delay) then aligned in the mic stream (BeepAlign), shots held until placed; par beeps with ToneCheck windows; FinishedString events; EngineSnapshot StateFlow (meter, elapsed). Par-only dry fire runs on a nanoTime clock without the mic",
-        "app/src/main/java/com/fearmikey/thunderclap/timer/TimerViewModel.kt": "Activity-scoped AndroidViewModel: stores, engine, level monitor, current session (continues while drill + fire mode stay the same; Reset/End start a new one), drill selection, settings actions, string edits, CSV export"
+        "app/src/main/java/com/fearmikey/thunderclap/timer/TimerViewModel.kt": "Activity-scoped AndroidViewModel: stores, engine, level monitor, current session (continues while drill + fire mode stay the same; End session starts a new one), enterMode / drill selection per mode, guided setup actions (completeSetup, resetSetupSteps, calibrated sensitivity, live preset, dry switches, setLastPar), settings actions, string edits, CSV export"
       },
       "data": {
-        "app/src/main/java/com/fearmikey/thunderclap/data/Models.kt": "AppSettings (beep, Bluetooth delay, fire mode, detection preset + config per fire mode, last drill, debug file mic), BeepSettings, Session, StringRecord",
+        "app/src/main/java/com/fearmikey/thunderclap/data/Models.kt": "AppSettings (beep, Bluetooth delay, fire mode, detection preset + config + calibrated flag per fire mode, last drill overall and per fire mode, guided setup done per mode, quick start mode, dry safety checklist switch, DryOverConfirm (SAY/TAP/OFF, migrated from the old reminder switch), debug file mic), BeepSettings, Session, StringRecord",
         "app/src/main/java/com/fearmikey/thunderclap/data/Codecs.kt": "DrillCodec (drills.json), SessionCodec (sessions/<id>.json), SessionCsv (one row per shot)",
-        "app/src/main/java/com/fearmikey/thunderclap/data/Stores.kt": "SettingsStore (SharedPreferences 'settings'), DrillStore (files/drills.json seeded from DrillPresets), SessionStore (files/sessions/*.json), atomic temp+rename writes"
+        "app/src/main/java/com/fearmikey/thunderclap/data/Stores.kt": "SettingsStore (SharedPreferences 'settings'; per-mode last drill migrates from last_drill), DrillStore (files/drills.json seeded from DrillPresets), SessionStore (files/sessions/*.json), atomic temp+rename writes"
       },
       "ui": {
-        "app/src/main/java/com/fearmikey/thunderclap/ui/nav/AppNav.kt": "Hand-rolled back stack (Timer, Drill, Settings, History, Review(id), Video(pars)) with SaveableStateHolder; Video calls ui.video.VideoAnalysisRoute",
-        "app/src/main/java/com/fearmikey/thunderclap/ui/timer/TimerScreen.kt": "Mockups s1 (result), s2 (running live), s3 (dry fire ring + reps); app bar with LIVE/DRY + history, drill card with tune menu (Drill setup / Beep & detection), mic permission rationale, keep-screen-on while active",
+        "app/src/main/java/com/fearmikey/thunderclap/ui/nav/AppNav.kt": "Hand-rolled back stack rooted at Home (Home, Setup(mode, entry), Timer, Drill, Settings, History, Review(id), Video(pars)) with SaveableStateHolder; START replaces the stack with Home + Timer; Video calls ui.video.VideoAnalysisRoute",
+        "app/src/main/java/com/fearmikey/thunderclap/ui/home/HomeScreen.kt": "Mockup g1: 'What are you shooting today?', LIVE FIRE / DRY FIRE cards (tags hidden under 800 dp height), Score a video row, Quick start card (last mode once its setup is done), history + Beep & detection icons",
+        "app/src/main/java/com/fearmikey/thunderclap/ui/setup/SetupScreen.kt": "Guided setup scaffold: SetupFlow state (rememberSaveable), top bar + Change setup, stepper, step content, bottom CTA; mic rationale on HEAR, LevelMonitor while HEAR calibrates or MODE tests the click, START (mic permission, completeSetup); system back walks back a step",
+        "app/src/main/java/com/fearmikey/thunderclap/ui/setup/SetupSteps.kt": "Step content: SafetyStep (g5), HearStep (g2: meter, 3 pips, Outdoor/Indoor, no-mic card), ModeStep (g6: click/par only, test meter, auto-repeat + rest), DrillStep (g3: drill cards, Build your own drill), GoStep (g4: summary with Edit/Test, big START, tip), BigStart",
+        "app/src/main/java/com/fearmikey/thunderclap/ui/setup/SetupWidgets.kt": "Setup building blocks: accentOf (orange live / cyan dry), Stepper (labels only on the current step under 400 dp), StepHeading, OptionCard, CheckRow, WarnCard, TipCard, SetupBottomBar, dashedBorder, DryOverDialog (SAY: OK; TAP: confirm button, not dismissable by Back/outside), StopConfirmDialog, SmallButton",
+        "app/src/main/java/com/fearmikey/thunderclap/ui/timer/TimerScreen.kt": "Mockups s1 (result), s2 (running live), s3 (dry fire ring + reps), g7 (mode pill, best-of-session par card with Set, What next? 2x2, NEXT STRING); back returns Home (stop confirmation while a string runs), End/back in dry fire shows the dry fire is over confirmation (DryOverDialog per AppSettings.dryOver); mic permission rationale, keep-screen-on while active",
         "app/src/main/java/com/fearmikey/thunderclap/ui/timer/Fmt.kt": "Delay/number formatting helpers",
         "app/src/main/java/com/fearmikey/thunderclap/ui/drill/DrillScreen.kt": "Mockup s4: drill chips (+ New), name, start signal (Instant/Fixed/Random + sliders), par times (edit dialog), expected shots, auto-repeat + rest, hit factor, click detection (dry), delete",
-        "app/src/main/java/com/fearmikey/thunderclap/ui/settings/SettingsScreen.kt": "Mockup s5: volume, pitch, duration, test beep, Bluetooth delay dialog, detection presets, sensitivity with live meter + hits, echo rejection, calibration dialog, debug file-mic switch",
+        "app/src/main/java/com/fearmikey/thunderclap/ui/settings/SettingsScreen.kt": "Mockup s5: volume, pitch, duration, test beep, Bluetooth delay dialog, detection presets, sensitivity with live meter + hits, echo rejection, calibration dialog, Dry fire section (safety checklist switch, dry fire is over Say it/Tap it/Off segmented control), Show setup steps again, debug file-mic switch",
         "app/src/main/java/com/fearmikey/thunderclap/ui/history/HistoryScreens.kt": "History list (long-press delete) and mockup s6 review: editable shot timeline (tap marker removes, tap ghost restores, tap line adds, drag moves), session table, share text, Export CSV (CreateDocument), Analyze video",
-        "app/src/main/java/com/fearmikey/thunderclap/ui/components/Components.kt": "Tc-styled building blocks: cards, pills, chips, segmented row, switch, sliders (single/range), GoButton, RoundAction, StringTimeline, MeterBars",
+        "app/src/main/java/com/fearmikey/thunderclap/ui/components/Components.kt": "Tc-styled building blocks: cards, pills (ellipsized), chips, segmented row, switch and slider (accent color param), sliders (single/range), GoButton, RoundAction, StringTimeline, MeterBars (hot color, optional threshold)",
         "app/src/main/java/com/fearmikey/thunderclap/ui/components/Bars.kt": "TopBar, AccentButton, SecondaryButton"
       },
-      "resources": "app/src/main/res/values/strings_timer.xml",
+      "resources": "app/src/main/res/values/strings_timer.xml, app/src/main/res/values/strings_setup.xml (home, setup steps, what next, dry fire settings)",
       "scripts": "scripts/make-test-pcm.py (synthetic mic recording for FileMicSource)"
     },
     "video": {
@@ -117,7 +123,7 @@
     }
   },
   "resources": {
-    "strings": "strings.xml (app name), strings_common.xml (shared actions), strings_app.xml (shell); feature branches add strings_timer.xml / strings_video.xml",
+    "strings": "strings.xml (app name), strings_common.xml (shared actions), strings_app.xml (shell); feature branches add strings_timer.xml / strings_video.xml / strings_setup.xml",
     "icon": "res/drawable/ic_launcher_foreground.xml + ic_launcher_monochrome.xml, res/mipmap-anydpi/ic_launcher.xml"
   },
   "tests": {
@@ -125,7 +131,9 @@
     "unit_live_timer": "app/src/test/java/com/fearmikey/thunderclap/data/LiveTimerTest.kt (sample clock, ring, beep alignment, tone check, mute windows, end-to-end string on the sample clock, meter, drill/session JSON, CSV)",
     "unit_video": "app/src/test/java/com/fearmikey/thunderclap/core/VideoCoreTest.kt (VideoMarkers, WaveWindow, Waveform, MediaTime, OverlayLayout, VideoAnalysis on synthetic clips incl. soft-attack shots and an audio start offset, PcmMix)",
     "unit_scoring": "app/src/test/java/com/fearmikey/thunderclap/core/ScoringTest.kt (hit factor points/format, Scorecard, OfficialTime, VideoShotDetector on synthetic phone audio) + ScorePanelLayoutTest.kt (score panel placement: portrait/landscape frames, all corners, sizes 60-150%, no overlap, official time snap)",
-    "real_clip_report": "app/src/test/java/com/fearmikey/thunderclap/core/RealClipReport.kt: opt-in report on private real clips (THUNDERCLAP_REAL_CLIPS dir of mono f32 files); skipped otherwise"
+    "unit_guided": "app/src/test/java/com/fearmikey/thunderclap/core/GuidedTest.kt (SetupFlow paths/back/edit/restart/encode, QuickStart, ParSuggest + Drill.withLastPar, DrillInfo, ClickTest)",
+    "real_clip_report": "app/src/test/java/com/fearmikey/thunderclap/core/RealClipReport.kt: opt-in report on private real clips (THUNDERCLAP_REAL_CLIPS dir of mono f32 files); skipped otherwise",
+    "unit_dry_over": "app/src/test/java/com/fearmikey/thunderclap/data/DryOverConfirmTest.kt (stored mode, migration from the old reminder switch, default)"
   },
   "known_gaps_and_stubs": []
 }

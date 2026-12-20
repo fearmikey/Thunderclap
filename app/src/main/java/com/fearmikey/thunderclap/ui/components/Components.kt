@@ -5,7 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -106,7 +107,7 @@ fun Pill(text: String, color: Color, background: Color, modifier: Modifier = Mod
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         if (icon != null) Icon(icon, null, Modifier.size(16.dp), tint = color)
-        Text(text, style = TcText.pill, color = color, maxLines = 1)
+        Text(text, style = TcText.pill, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -206,14 +207,20 @@ fun TcChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modif
     }
 }
 
-/** The mockups' toggle (46x28, orange when on). */
+/** The mockups' toggle (46x28, orange when on; cyan [color] on dry-fire screens). */
 @Composable
-fun TcSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier, description: String? = null) {
+fun TcSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    description: String? = null,
+    color: Color = Tc.Live,
+) {
     Box(
         modifier
             .size(46.dp, 28.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(if (checked) Tc.Live else Tc.Surface3)
+            .background(if (checked) color else Tc.Surface3)
             .clickable(role = Role.Switch) { onCheckedChange(!checked) }
             .semantics { if (description != null) contentDescription = description },
     ) {
@@ -266,8 +273,9 @@ fun TcSlider(
     onValueChangeFinished: () -> Unit = {},
     ticks: List<Pair<Float, String>> = emptyList(),
     description: String? = null,
+    color: Color = Tc.Live,
 ) {
-    TcRangeSliderImpl(null, value, { _, b -> onValueChange(b) }, modifier, onValueChangeFinished, ticks, description)
+    TcRangeSliderImpl(null, value, { _, b -> onValueChange(b) }, modifier, onValueChangeFinished, ticks, description, color)
 }
 
 @Composable
@@ -280,7 +288,7 @@ fun TcRangeSlider(
     ticks: List<Pair<Float, String>> = emptyList(),
     description: String? = null,
 ) {
-    TcRangeSliderImpl(low, high, { a, b -> onChange(a ?: 0f, b) }, modifier, onValueChangeFinished, ticks, description)
+    TcRangeSliderImpl(low, high, { a, b -> onChange(a ?: 0f, b) }, modifier, onValueChangeFinished, ticks, description, Tc.Live)
 }
 
 @Composable
@@ -292,6 +300,7 @@ private fun TcRangeSliderImpl(
     onFinished: () -> Unit,
     ticks: List<Pair<Float, String>>,
     description: String?,
+    color: Color,
 ) {
     val lo by rememberUpdatedState(low)
     val hi by rememberUpdatedState(high)
@@ -329,7 +338,8 @@ private fun TcRangeSliderImpl(
                         detectTapGestures { o -> pick(o.x); apply(o.x); finished() }
                     }
                     .pointerInput(Unit) {
-                        detectDragGestures(
+                        // Horizontal only: a vertical swipe that starts on a slider must scroll the screen.
+                        detectHorizontalDragGestures(
                             onDragStart = { o -> pick(o.x); apply(o.x) },
                             onDragEnd = { finished() },
                             onDragCancel = { finished() },
@@ -344,10 +354,10 @@ private fun TcRangeSliderImpl(
                 drawRoundRect(Tc.Surface3, Offset(0f, cy - rail / 2), Size(size.width, rail), CornerRadius(rail / 2))
                 val a = xAt(lo ?: 0f)
                 val b = xAt(hi)
-                drawRoundRect(Tc.Live, Offset(if (lo == null) 0f else a, cy - rail / 2), Size(b - (if (lo == null) 0f else a), rail), CornerRadius(rail / 2))
+                drawRoundRect(color, Offset(if (lo == null) 0f else a, cy - rail / 2), Size(b - (if (lo == null) 0f else a), rail), CornerRadius(rail / 2))
                 val thumbs = if (lo == null) listOf(b) else listOf(a, b)
                 for (x in thumbs) {
-                    drawCircle(Tc.Live.copy(alpha = 0.22f), radius = rPx + 5.dp.toPx(), center = Offset(x, cy))
+                    drawCircle(color.copy(alpha = 0.22f), radius = rPx + 5.dp.toPx(), center = Offset(x, cy))
                     drawCircle(Tc.Ink, radius = rPx, center = Offset(x, cy))
                 }
             }
@@ -437,7 +447,14 @@ fun StringTimeline(
 
 /** Input meter bars with a dashed threshold line (s2 running, s5 sensitivity). */
 @Composable
-fun MeterBars(bars: List<MeterBar>, threshold: Float, modifier: Modifier = Modifier, thresholdLabel: String? = null) {
+fun MeterBars(
+    bars: List<MeterBar>,
+    threshold: Float,
+    modifier: Modifier = Modifier,
+    thresholdLabel: String? = null,
+    hotColor: Color = Tc.Live,
+    showThreshold: Boolean = true,
+) {
     Box(modifier.fillMaxWidth()) {
         Canvas(Modifier.matchParentSize()) {
             if (bars.isEmpty()) return@Canvas
@@ -446,10 +463,11 @@ fun MeterBars(bars: List<MeterBar>, threshold: Float, modifier: Modifier = Modif
             bars.forEachIndexed { i, b ->
                 val h = maxOf(3.dp.toPx(), size.height * (if (b.hot) maxOf(b.level, threshold + 0.08f).coerceAtMost(1f) else b.level))
                 drawRoundRect(
-                    if (b.hot) Tc.Live else Tc.Surface3,
+                    if (b.hot) hotColor else Tc.Surface3,
                     Offset(i * (w + gap), size.height - h), Size(w, h), CornerRadius(2.dp.toPx()),
                 )
             }
+            if (!showThreshold) return@Canvas
             val ty = size.height * (1 - threshold)
             drawLine(
                 Tc.Ink.copy(alpha = 0.8f), Offset(0f, ty), Offset(size.width, ty), strokeWidth = 2.dp.toPx(),

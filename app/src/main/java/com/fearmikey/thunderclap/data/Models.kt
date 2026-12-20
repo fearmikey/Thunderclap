@@ -6,6 +6,20 @@ import com.fearmikey.thunderclap.core.DrillPresets
 import com.fearmikey.thunderclap.core.FireMode
 import com.fearmikey.thunderclap.core.ShotString
 
+/**
+ * End-of-dry-session confirmation: [SAY] reminds you to say "dry fire is over" out loud, [TAP] makes
+ * you confirm it with a deliberate button press instead, [OFF] shows nothing.
+ */
+enum class DryOverConfirm {
+    SAY, TAP, OFF;
+
+    companion object {
+        /** Stored name, or the pre-1 boolean "dry_over_reminder" setting (false = OFF). */
+        fun fromStored(name: String?, legacyReminder: Boolean?): DryOverConfirm =
+            entries.firstOrNull { it.name == name } ?: if (legacyReminder == false) OFF else SAY
+    }
+}
+
 /** Start/par beep sound. */
 data class BeepSettings(
     val volume: Float = 0.85f,
@@ -29,13 +43,39 @@ data class AppSettings(
     val lastDrillId: String = DrillPresets.billDrill.id,
     /** Debug builds only: stream files/mic.pcm instead of the microphone. */
     val debugFileMic: Boolean = false,
+    /** Last drill per fire mode, so picking Live or Dry on the home screen brings its own drill back. */
+    val lastLiveDrillId: String = DrillPresets.billDrill.id,
+    val lastDryDrillId: String = DrillPresets.drawFirstShot.id,
+    /** The guided setup was completed once for this mode: the mode card and Quick start go straight to GO. */
+    val liveSetupDone: Boolean = false,
+    val drySetupDone: Boolean = false,
+    /** Mode of the last string started from GO (the home screen's Quick start card). */
+    val quickStartMode: FireMode? = null,
+    /** Sensitivity came from the 3-shot calibration (live) or the test click (dry). */
+    val liveCalibrated: Boolean = false,
+    val dryCalibrated: Boolean = false,
+    /** Ask the three safety checks at the start of every dry-fire session. */
+    val drySafetyChecklist: Boolean = true,
+    /** How the end of a dry session is confirmed (say it out loud, tap to confirm, or nothing). */
+    val dryOver: DryOverConfirm = DryOverConfirm.SAY,
 ) {
     fun preset(mode: FireMode = fireMode) = if (mode == FireMode.LIVE) livePreset else dryPreset
     fun detection(mode: FireMode = fireMode) = if (mode == FireMode.LIVE) liveDetection else dryDetection
 
-    fun withDetection(preset: DetectionPreset, config: DetectionConfig, mode: FireMode = fireMode) =
-        if (mode == FireMode.LIVE) copy(livePreset = preset, liveDetection = config)
-        else copy(dryPreset = preset, dryDetection = config)
+    fun withDetection(preset: DetectionPreset, config: DetectionConfig, mode: FireMode = fireMode, calibrated: Boolean = false) =
+        if (mode == FireMode.LIVE) copy(livePreset = preset, liveDetection = config, liveCalibrated = calibrated)
+        else copy(dryPreset = preset, dryDetection = config, dryCalibrated = calibrated)
+
+    fun calibrated(mode: FireMode = fireMode) = if (mode == FireMode.LIVE) liveCalibrated else dryCalibrated
+    fun setupDone(mode: FireMode) = if (mode == FireMode.LIVE) liveSetupDone else drySetupDone
+    fun lastDrillFor(mode: FireMode) = if (mode == FireMode.LIVE) lastLiveDrillId else lastDryDrillId
+
+    /** Selects [id] as the current drill and remembers it for the current fire mode. */
+    fun withLastDrill(id: String) =
+        if (fireMode == FireMode.LIVE) copy(lastDrillId = id, lastLiveDrillId = id) else copy(lastDrillId = id, lastDryDrillId = id)
+
+    /** Switches to [mode] with that mode's last drill. */
+    fun enterMode(mode: FireMode) = copy(fireMode = mode, lastDrillId = lastDrillFor(mode))
 }
 
 /** One timed string as stored in history. Shot times are ms after the start beep. */
