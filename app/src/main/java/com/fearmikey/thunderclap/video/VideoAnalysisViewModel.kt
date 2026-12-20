@@ -4,6 +4,8 @@ package com.fearmikey.thunderclap.video
 
 import android.app.Application
 import android.net.Uri
+import android.os.SystemClock
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.annotation.OptIn
@@ -44,7 +46,7 @@ import java.util.Locale
 enum class LoadPhase { EMPTY, DECODING, READY }
 
 /** Why the analysis has no automatic result (the screen offers "Set beep at playhead"). */
-enum class AnalysisIssue { NO_AUDIO, NO_BEEP }
+enum class AnalysisIssue { NO_AUDIO, NO_BEEP, TOO_LONG }
 
 sealed interface ExportState {
     data object Idle : ExportState
@@ -72,6 +74,8 @@ data class VideoUiState(
     val sampleRate: Int = 0,
     /** Hits, power factor and official time entered for this clip (not tied to a timer session). */
     val score: Scorecard = Scorecard(),
+    /** With [AnalysisIssue.TOO_LONG]: about the longest clip this phone can analyze (0 = unknown). */
+    val maxMinutes: Int = 0,
 ) {
     val string: ShotString get() = markers.toShotString(parTimesMs)
     val beepFreqHz: Double? get() = beepCandidates.getOrNull(beepIndex)?.freqHz
@@ -151,24 +155,39 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
         loadJob = viewModelScope.launch {
             val info = withContext(Dispatchers.IO) { VideoProbe.read(app, uri) }
             _state.update { it.copy(info = info) }
+            val t0 = SystemClock.elapsedRealtime()
             val decoded = try {
                 withContext(Dispatchers.Default) {
                     AudioDecoder.decode(app, uri) { p -> _state.update { s -> s.copy(decodeProgress = p) } }
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: ClipTooLongException) {
+                Log.w(TAG, "audio too long for the heap (max ~${e.maxMinutes} min)")
+                _state.update { it.copy(phase = LoadPhase.READY, issue = AnalysisIssue.TOO_LONG, maxMinutes = e.maxMinutes) }
+                return@launch
+            } catch (e: Exception) {
+                Log.i(TAG, "no decodable audio: $e")
                 null
             }
             if (decoded == null) {
                 _state.update { it.copy(phase = LoadPhase.READY, issue = AnalysisIssue.NO_AUDIO) }
                 return@launch
             }
+            val t1 = SystemClock.elapsedRealtime()
             audio = decoded
             val (env, cands) = withContext(Dispatchers.Default) {
                 shotEnvelope = VideoShotDetector.envelope(decoded.samples, decoded.sampleRate)
                 Waveform.envelope(decoded.samples, decoded.sampleRate) to VideoAnalysis.beepCandidates(decoded)
             }
+            val rt = Runtime.getRuntime()
+            Log.i(
+                TAG,
+                "decoded ${decoded.samples.size} samples @ ${decoded.sampleRate} Hz, start ${decoded.startMs} ms, " +
+                    "${decoded.samples.size * 4L / 1_000_000} MB, decode ${t1 - t0} ms, envelopes+beeps " +
+                    "${SystemClock.elapsedRealtime() - t1} ms, heap ${(rt.totalMemory() - rt.freeMemory()) / 1_000_000}/" +
+                    "${rt.maxMemory() / 1_000_000} MB, ${cands.size} beep candidate(s)",
+            )
             envelope = env
             envelopeStartMs = decoded.startMs
             _state.update { it.copy(beepCandidates = cands, sampleRate = decoded.sampleRate) }
@@ -189,6 +208,7 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
             val env = shotEnvelope ?: VideoShotDetector.envelope(a.samples, a.sampleRate).also { shotEnvelope = it }
             VideoAnalysis.markersFromBeep(a, beep, cands, DetectionConfig.preset(st.preset), env = env)
         }
+        Log.i(TAG, "markers: beep ${m.beepMs} ms, shots ${m.shotsMs} (${st.preset})")
         setMarkers(m, pushUndo) { it.copy(beepIndex = index, issue = null) }
     }
 
@@ -290,13 +310,15 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
         if (exporter.running) return
         player.pause()
         _state.update { it.copy(export = ExportState.Running(0, null)) }
-        exporter.start(uri, st.string, beep, st.style, st.score, st.hasAudio && st.info?.hasAudio != false) { file, error ->
+        exporter.start(uri, st.string, beep, st.style, st.score, st.hasAudio && st.info?.hasAudio != false, st.info?.matroska == true) { file, error ->
             exportJob?.cancel()
             if (file == null) {
+                Log.w(TAG, "export failed after ${exporter.elapsedMs()} ms: $error")
                 _state.update { it.copy(export = ExportState.Failed(error ?: "")) }
                 return@start
             }
             _state.update { it.copy(export = ExportState.Saving) }
+            Log.i(TAG, "export rendered in ${exporter.elapsedMs()} ms, ${file.length() / 1000} kB")
             exportJob = viewModelScope.launch {
                 val r = exporter.saveToMovies(file, exportName())
                 _state.update {
@@ -344,6 +366,10 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         cancelExport()
         player.release()
+    }
+
+    private companion object {
+        const val TAG = "TcVideo"
     }
 
     /** The photo picker hides the original file name, so exports are named by date. */

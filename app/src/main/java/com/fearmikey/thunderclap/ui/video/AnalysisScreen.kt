@@ -175,7 +175,7 @@ internal fun AnalysisScreen(
             Column(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 8.dp)) {
                 when {
                     st.phase == LoadPhase.DECODING -> DecodingCard(st.decodeProgress)
-                    st.issue != null && st.markers.beepMs == null -> IssueCard(st.issue!!) { vm.setBeepAt(pos) }
+                    st.issue != null && st.markers.beepMs == null -> IssueCard(st.issue!!, st.maxMinutes) { vm.setBeepAt(pos) }
                     st.markers.beepMs != null -> BeepCard(
                         beepMs = st.markers.beepMs!!,
                         freqHz = st.beepFreqHz,
@@ -361,21 +361,27 @@ private fun BeepCard(beepMs: Long, freqHz: Double?, shots: Int, totalMs: Long?, 
 }
 
 @Composable
-private fun IssueCard(issue: AnalysisIssue, onSetBeep: () -> Unit) {
+private fun IssueCard(issue: AnalysisIssue, maxMinutes: Int, onSetBeep: () -> Unit) {
+    val title = when (issue) {
+        AnalysisIssue.NO_AUDIO -> stringResource(R.string.video_no_audio_title)
+        AnalysisIssue.NO_BEEP -> stringResource(R.string.video_no_beep_title)
+        AnalysisIssue.TOO_LONG -> stringResource(R.string.video_too_long_title)
+    }
+    val body = when (issue) {
+        AnalysisIssue.NO_AUDIO -> stringResource(R.string.video_no_audio_body)
+        AnalysisIssue.NO_BEEP -> stringResource(R.string.video_no_beep_body)
+        AnalysisIssue.TOO_LONG ->
+            if (maxMinutes > 0) pluralStringResource(R.plurals.video_too_long_body, maxMinutes, maxMinutes)
+            else stringResource(R.string.video_too_long_body_unknown)
+    }
     TcCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StatusIcon(warn = true)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        stringResource(if (issue == AnalysisIssue.NO_AUDIO) R.string.video_no_audio_title else R.string.video_no_beep_title),
-                        fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Tc.Ink,
-                    )
-                    Text(
-                        stringResource(if (issue == AnalysisIssue.NO_AUDIO) R.string.video_no_audio_body else R.string.video_no_beep_body),
-                        fontSize = 13.sp, color = Tc.Muted,
-                    )
+                    Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Tc.Ink)
+                    Text(body, fontSize = 13.sp, color = Tc.Muted)
                 }
             }
             SmallButton(stringResource(R.string.video_set_beep_here), onSetBeep, Modifier.padding(top = 10.dp).align(Alignment.End), accent = true)

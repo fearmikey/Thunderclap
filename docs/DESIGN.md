@@ -92,6 +92,25 @@ Approved by the owner (Dec 19, 2026), mockups `docs/design/guided/` (Guided.html
    the timer's final value.
 6. Export: Transformer at the source resolution and frame rate, HUD drawn per frame from `Hud.at(t - beep)`,
    saved to `Movies/Thunderclap` via MediaStore (`IS_PENDING`), progress + cancel; original untouched.
+7. Full screen (player button, mockup s9): the same player view (moved with `movableContentOf`, so no decoder
+   surface swap) fills the screen with the HUD in the export style; tap shows/hides the controls (auto-hide after
+   3 s while playing), double tap plays/pauses, scrub bar with beep/shot ticks. Landscape clips request
+   `SENSOR_LANDSCAPE` and the system bars hide; both are restored on exit, and a rotation keeps the player state
+   (ViewModel) and the full-screen flag (saveable).
+
+### Phone formats
+- Audio is decoded to mono float at the track's own rate (44.1/48 kHz, mono/stereo/multichannel averaged; AAC, Opus
+  in MP4 or WebM). Memory: 4 bytes per sample (3 min at 48 kHz = 35 MB). The buffer is sized from the container's
+  duration + 1 s and kept with its zero tail (no second full-size copy); `VideoDecodeBudget` refuses clips that
+  would need more than half the free heap ("too long" card: trim, or set the beep by hand) instead of an OOM crash.
+- Sample 0 is the first compressed frame's time clamped to 0 (`AudioStart`): decoders drop AAC priming and Opus
+  pre-skip themselves. Opus in MP4 also lists the pre-skip as `encoder-delay`, which Codec2 trimmed a second time
+  (markers 6.5 ms early), so that key is removed before configuring the Opus decoder.
+- Rotation: `VideoProbe` reports the displayed size; Transformer applies the rotation before the overlay, so the
+  HUD is upright in portrait exports. Video codecs are whatever the phone decodes (H.264, HEVC, VP9); exports are
+  H.264; MP4 audio passes through, WebM audio (`VideoInfo.matroska`, EBML magic) is re-encoded to AAC. Media3 1.11.1
+  Opus quirks measured with the synthetic clips: WebM passthrough wrote a 14337-sample pre-skip (audio 0.29 s early),
+  re-encoding Opus from MP4 dropped 0.29 s, MP4 passthrough and WebM re-encode stay within 10 ms.
 
 ## Phases
 1. **0.1** (this round): core, live timer + dry fire, drills, beep & detection settings, history/review, video analysis + export.

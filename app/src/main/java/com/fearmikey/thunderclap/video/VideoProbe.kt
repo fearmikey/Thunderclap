@@ -14,6 +14,8 @@ data class VideoInfo(
     val height: Int,
     val frameRate: Int,
     val hasAudio: Boolean,
+    /** WebM/Matroska container (EBML header), e.g. VP9 + Opus from a browser or screen recorder. */
+    val matroska: Boolean = false,
 ) {
     val aspect: Float get() = if (width > 0 && height > 0) width.toFloat() / height else 16f / 9f
 
@@ -44,7 +46,17 @@ object VideoProbe {
         } finally {
             mmr.release()
         }
-        return VideoInfo(duration, w, h, frameRate(context, uri), hasAudio)
+        return VideoInfo(duration, w, h, frameRate(context, uri), hasAudio, isMatroska(context, uri))
+    }
+
+    /** The file starts with the EBML magic 1A 45 DF A3 (WebM, MKV). */
+    private fun isMatroska(context: Context, uri: Uri): Boolean = try {
+        context.contentResolver.openInputStream(uri)?.use { s ->
+            val b = ByteArray(4)
+            s.read(b) == 4 && b[0] == 0x1A.toByte() && b[1] == 0x45.toByte() && b[2] == 0xDF.toByte() && b[3] == 0xA3.toByte()
+        } ?: false
+    } catch (_: Exception) {
+        false
     }
 
     private fun frameRate(context: Context, uri: Uri): Int {

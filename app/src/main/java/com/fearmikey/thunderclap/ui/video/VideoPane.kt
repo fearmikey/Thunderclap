@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
@@ -100,6 +101,10 @@ data class PaneArgs(
     val score: Scorecard? = null,
     /** Tap on the video (the overlay screen has no controls bar: tap toggles playback). */
     val onTap: (() -> Unit)? = null,
+    /** Fill the parent (fullscreen player) instead of the 16:9 frame. */
+    val fill: Boolean = false,
+    /** Shows the fullscreen button in the controls bar. */
+    val onFullscreen: (() -> Unit)? = null,
 )
 
 /**
@@ -118,18 +123,21 @@ fun VideoPane(
     modifier: Modifier = Modifier,
     showControls: Boolean = true,
     score: Scorecard? = null,
+    fill: Boolean = false,
+    onFullscreen: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val renderer = remember(context) { HudRenderer(HudLabels.from(context)) }
     // Moving the pane to the other screen re-attaches its TextureView; a paused player may then
     // show a stale frame, so seek in place once the view is back (seen on the emulator).
-    LaunchedEffect(showControls) {
+    LaunchedEffect(showControls, fill) {
         repeat(2) {
             delay(600)
             if (!player.isPlaying) player.seekTo(player.currentPosition)
         }
     }
-    Box(modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black), contentAlignment = Alignment.Center) {
+    val frame = if (fill) modifier.fillMaxSize() else modifier.fillMaxWidth().aspectRatio(16f / 9f)
+    Box(frame.background(Color.Black), contentAlignment = Alignment.Center) {
         Box(Modifier.aspectRatio(videoAspect.coerceIn(0.2f, 5f))) {
             PlayerSurface(player, Modifier.fillMaxSize(), surfaceType = SURFACE_TYPE_TEXTURE_VIEW)
             val pos = clock.position.longValue
@@ -164,11 +172,17 @@ fun VideoPane(
                 }
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    stringResource(R.string.video_position, MediaTime.precise(clock.position.longValue), MediaTime.whole(durationMs)),
+                    stringResource(R.string.video_position, MediaTime.precise(clock.position.longValue.coerceIn(0, durationMs)), MediaTime.whole(durationMs)),
                     style = Digits.style(13, FontWeight.SemiBold),
                     color = Color.White,
                     fontSize = 13.sp,
                 )
+                if (onFullscreen != null) {
+                    Spacer(Modifier.weight(1f))
+                    Box(Modifier.size(40.dp).clickable(onClick = onFullscreen), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Fullscreen, stringResource(R.string.video_fullscreen), tint = Color.White)
+                    }
+                }
             }
         }
     }

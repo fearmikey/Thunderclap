@@ -80,11 +80,12 @@ class OverlayExporter(private val context: Context) {
         style: OverlayStyle,
         score: Scorecard,
         hasAudio: Boolean,
+        transcodeAudio: Boolean,
         onRendered: (file: File?, error: String?) -> Unit,
     ) {
         check(transformer == null)
         startedAt = SystemClock.elapsedRealtime()
-        run(source, string, beepMs, style, score, hasAudio, onRendered, retriesLeft = 2)
+        run(source, string, beepMs, style, score, hasAudio, transcodeAudio, onRendered, retriesLeft = 2)
     }
 
     private fun run(
@@ -94,6 +95,7 @@ class OverlayExporter(private val context: Context) {
         style: OverlayStyle,
         score: Scorecard,
         hasAudio: Boolean,
+        transcodeAudio: Boolean,
         onRendered: (file: File?, error: String?) -> Unit,
         retriesLeft: Int,
     ) {
@@ -110,6 +112,13 @@ class OverlayExporter(private val context: Context) {
             .build()
         val t = Transformer.Builder(context)
             .setVideoMimeType(MimeTypes.VIDEO_H264)
+            .apply {
+                // WebM audio (Opus/Vorbis) is re-encoded to AAC: Opus passthrough from WebM wrote a
+                // wrong pre-skip (14337 samples) into the MP4, so the audio played 0.3 s ahead of the
+                // picture and the HUD. Everything from MP4 passes through: re-encoding Opus from MP4
+                // dropped 0.29 s instead, while its passthrough stays in sync (Media3 1.11.1).
+                if (transcodeAudio) setAudioMimeType(MimeTypes.AUDIO_AAC)
+            }
             .setAssetLoaderFactory(DefaultAssetLoaderFactory(context, decoders, Clock.DEFAULT, null))
             .addListener(object : Transformer.Listener {
                 override fun onCompleted(composition: Composition, exportResult: ExportResult) {
@@ -123,7 +132,7 @@ class OverlayExporter(private val context: Context) {
                     // A decoder that fails mid-stream: skip it and start over with the next one.
                     val bad = exportException.codecInfo?.takeIf { it.isDecoder }?.name
                     if (bad != null && retriesLeft > 0 && CodecFallback.markFailed(bad)) {
-                        run(source, string, beepMs, style, score, hasAudio, onRendered, retriesLeft - 1)
+                        run(source, string, beepMs, style, score, hasAudio, transcodeAudio, onRendered, retriesLeft - 1)
                     } else {
                         onRendered(null, exportException.errorCodeName)
                     }
