@@ -6,7 +6,7 @@
 # tag and a `git clean` before every build so nothing is incremental.
 #
 # Usage: scripts/build-release.sh <tag> [keystore.jks] [key-alias]
-#   e.g. scripts/build-release.sh v1.0.0
+#   e.g. scripts/build-release.sh v0.1.0
 #
 # Signing settings come from a private file outside the repo, so the script (and agents running it)
 # never prompt for or see the password. Default ~/.config/thunderclap-release/release.env, override
@@ -79,8 +79,13 @@ build_one() {   # $1 = ABI, or empty for a universal APK
     meta=app/build/outputs/apk/release/output-metadata.json
     name=$(grep -o '"versionName": *"[^"]*"' "$meta" | cut -d'"' -f4)
     code=$(grep -o '"versionCode": *[0-9]*' "$meta" | grep -o '[0-9]*$')
+    # The F-Droid recipe's Binaries URL is .../download/v%v/Thunderclap-%v.apk, so the tag must
+    # be exactly v<versionName>.
+    [[ "$TAG" == "v$name" ]] \
+        || { echo "Tag $TAG does not match versionName $name (expected v$name)" >&2; exit 1; }
     apk="$OUT/$APP_NAME-$name${abi:+-$abi}.apk"
     echo "    versionCode $code"
+    echo "    unsigned sha256 $(sha256sum app/build/outputs/apk/release/app-release-unsigned.apk | cut -d' ' -f1)"
     # F-Droid copies our signature onto its own unsigned build, so signing may only add the
     # APK Signing Block: no v1 JAR signature (rewrites META-INF; needs minSdk >= 24) and
     # no re-alignment of entries (apksigner moves them unless --alignment-preserved).

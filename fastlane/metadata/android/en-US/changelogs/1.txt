@@ -1,0 +1,7 @@
+First release.
+• Live and dry fire shot timer: start beep, par times, splits, auto-repeat
+• Shot detection presets, sensitivity and 3-shot calibration
+• Drills with presets or your own
+• History with shot editing and CSV export
+• Video analysis: finds the beep and shots, exports a copy with your time and splits burned in
+• Hit factor scoring (Major/Minor) on video
