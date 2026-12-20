@@ -66,6 +66,10 @@ What keeps it reproducible (don't remove): the release build type has no `signin
 is off, and there are no path-, time- or machine-dependent build inputs (no build timestamps, no
 `git describe` in the version).
 
+The release APK requests only `RECORD_AUDIO`: `app/src/release/AndroidManifest.xml` removes the
+`ACCESS_NETWORK_STATE` and `WAKE_LOCK` permissions Media3 merges in. Check any release with
+`aapt2 dump badging <apk> | grep uses-permission` (debug builds still carry both).
+
 ## F-Droid
 
 Not yet. Two prerequisites before the fdroiddata inclusion MR:
