@@ -199,10 +199,23 @@ Approved by the owner (Dec 19, 2026), mockups `docs/design/guided/` (Guided.html
    (ViewModel) and the full-screen flag (saveable). A new player surface (rotation, moving the pane) gets a frame
    again: in place, or the last frame when the clip has ended (it stayed black there).
 8. Saved work: every change on a clip (markers, preset, par, hits, official time, hit factor gauge) is saved per clip
-   (`VideoSessionStore`, 20 most recent, times and counts only) and restored when the same clip is opened again
+   (`VideoSessionStore`, 200 most recent, times and counts only) and restored when the same clip is opened again
    (matched by uri or by duration + size + file size), with a "Picked up where you left off" note; the intro
    screen offers "Continue" for the last one, the overflow menu "Start over". Back never loses work.
-9. Landscape: video on the left, the cards scroll on the right; compact bottom bar.
+   **Scored videos** (`ScoredVideosScreen`, inside `VideoAnalysisRoute`; opened from the History link, the intro and the
+   analysis menu): every saved clip, newest work first, with thumbnail, time (official first), hit factor when hits exist,
+   shots and the date of the last change (opening a clip without changing it keeps the date). Tap reopens it, Back
+   returns to the list. Delete asks, then offers Undo for 8 s; it only forgets the saved numbers. Thumbnails come from
+   the system on the fly and are never stored. Access: the picker's uri is made persistable when a clip is opened;
+   Android keeps 512 such grants per app and silently drops the oldest, so the app keeps 200 clips and gives back grants
+   it no longer uses after a delete. Every row checks that its clip can still be read (again on each return to the app);
+   a missing one keeps its numbers and says "Video can't be opened", and tapping it explains and offers to pick the file
+   again, which reconnects the work by fingerprint. A missing clip is never opened: that would overwrite its saved work.
+9. Landscape: video on the left, the cards scroll on the right; compact bottom bar. The preview frame shrinks to the
+   height that is left. A landscape clip fills the 16:9 pane, so its controls sit under the video instead of over the
+   HUD (`VideoFullscreen.controlsBelow`); full screen in landscape has play, time, scrub bar and exit in one row, which
+   covers the timeline, or the lower edge of panels in a bottom corner, until a tap hides it. Checked with a true 1280x720 clip made from a real one, also stored with a
+   180 degree rotation tag: preview, full screen, gauge and 720p export.
 
 ### Phone formats
 - Audio is decoded to mono float at the track's own rate (44.1/48 kHz, mono/stereo/multichannel averaged; AAC, Opus

@@ -36,6 +36,7 @@ sealed interface Dest {
     data object History : Dest
     data class Review(val sessionId: String) : Dest
     data class Video(val parTimesMs: List<Long>) : Dest
+    data object ScoredVideos : Dest
 
     fun encode(): String = when (this) {
         Home -> "home"
@@ -46,6 +47,7 @@ sealed interface Dest {
         History -> "history"
         is Review -> "review:$sessionId"
         is Video -> "video:" + parTimesMs.joinToString(",")
+        ScoredVideos -> "scored"
     }
 
     companion object {
@@ -54,6 +56,7 @@ sealed interface Dest {
             s.startsWith("drill:") -> Drill(s.removePrefix("drill:").ifEmpty { null })
             s == "settings" -> Settings
             s == "history" -> History
+            s == "scored" -> ScoredVideos
             s.startsWith("setup:") -> s.split(':').let { p ->
                 val mode = FireMode.entries.firstOrNull { it.name == p.getOrNull(1) } ?: FireMode.LIVE
                 Setup(mode, SetupEntry.entries.firstOrNull { it.name == p.getOrNull(2) } ?: SetupEntry.HOME)
@@ -121,9 +124,10 @@ fun AppNav(vm: TimerViewModel) {
                 )
                 is Dest.Drill -> DrillScreen(vm, d.drillId, onBack = ::pop)
                 Dest.Settings -> SettingsScreen(vm, onBack = ::pop)
-                Dest.History -> HistoryScreen(vm, onBack = ::pop, onOpen = { push(Dest.Review(it)) })
+                Dest.History -> HistoryScreen(vm, onBack = ::pop, onOpen = { push(Dest.Review(it)) }, onScoredVideos = { push(Dest.ScoredVideos) })
                 is Dest.Review -> ReviewScreen(vm, d.sessionId, onBack = ::pop, onAnalyzeVideo = { push(Dest.Video(it)) })
                 is Dest.Video -> VideoAnalysisRoute(onBack = ::pop, parTimesMs = d.parTimesMs)
+                Dest.ScoredVideos -> VideoAnalysisRoute(onBack = ::pop, startInList = true)
             }
         }
     }

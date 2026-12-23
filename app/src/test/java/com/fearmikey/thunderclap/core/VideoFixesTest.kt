@@ -81,6 +81,26 @@ class VideoSessionTest {
         assertNull(VideoSession.decode("v=1\nuri=x\nshots=1,zz"))
     }
 
+    @Test fun listNumbers() {
+        // the official time wins over the video's 0.96 s; 13 A, 2 C major, a miss and 10 penalty points = 53
+        assertEquals(7_620L, session.timeMs)
+        assertEquals(53 / 7.62, session.hitFactor!!, 1e-9)
+        val video = session.copy(score = Scorecard(Hits(a = 2)))
+        assertEquals(960L, video.timeMs)
+        assertEquals(10 / 0.96, video.hitFactor!!, 1e-9)
+        // no hits: no hit factor (not 0); no beep and no official time: no time
+        assertNull(session.copy(score = Scorecard(officialTimeMs = 7_620)).hitFactor)
+        val bare = session.copy(markers = VideoMarkers(), score = Scorecard(Hits(a = 2)))
+        assertNull(bare.timeMs)
+        assertNull(bare.hitFactor)
+    }
+
+    @Test fun sameWorkIgnoresTheSaveTime() {
+        assertTrue(session.sameWork(session.copy(savedAtMs = 1)))
+        assertTrue(!session.sameWork(session.copy(hfGauge = true)))
+        assertTrue(!session.sameWork(session.copy(markers = session.markers.withShotAdded(25_000))))
+    }
+
     @Test fun keepsTheNewest() {
         val list = (1..5).map { session.copy(uri = "u$it", savedAtMs = it.toLong()) }
         assertEquals(listOf("u2", "u1"), VideoSession.toDrop(list, 3))

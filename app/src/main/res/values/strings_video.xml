@@ -112,6 +112,25 @@
     <string name="video_continue_body">%1$s · saved %2$s</string>
     <string name="video_continue">Continue</string>
 
+    <!-- Scored videos list -->
+    <string name="video_list_title">Scored videos</string>
+    <plurals name="video_list_count">
+        <item quantity="one">%d video</item>
+        <item quantity="other">%d videos</item>
+    </plurals>
+    <string name="video_list_link">Scored videos (%1$d)</string>
+    <string name="video_list_empty">No scored videos yet. Pick a video and it shows up here.</string>
+    <string name="video_list_new">Score a video</string>
+    <string name="video_list_hf">HF %1$s</string>
+    <string name="video_list_gone">Video can\'t be opened</string>
+    <string name="video_list_delete">Delete scored video</string>
+    <string name="video_list_delete_title">Delete this scored video?</string>
+    <string name="video_list_delete_body">Its shot times and score are deleted from Thunderclap. The video itself stays on your phone.</string>
+    <string name="video_list_deleted">Scored video deleted</string>
+    <string name="video_gone_title">This video can\'t be opened</string>
+    <string name="video_gone_body">It was deleted or moved, or Thunderclap no longer has access to it. Your shot times and score are still saved. If the video is still on your phone, pick it again and your work comes back with it.</string>
+    <string name="video_gone_close">Close</string>
+
     <!-- Bottom actions -->
     <string name="video_style">Style</string>
     <string name="video_export">Export video</string>

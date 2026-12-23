@@ -61,6 +61,13 @@ class VideoRobustnessTest {
         assertFalse(VideoFullscreen.wantsLandscape(0, 0))
     }
 
+    @Test fun smallPlayerControlsStayOffTheHud() {
+        assertTrue(VideoFullscreen.controlsBelow(16f / 9)) // fills the pane: controls under the video
+        assertTrue(VideoFullscreen.controlsBelow(4f / 3))
+        assertFalse(VideoFullscreen.controlsBelow(9f / 16)) // room beside a portrait clip
+        assertFalse(VideoFullscreen.controlsBelow(1f))
+    }
+
     @Test fun fullscreenScrubBar() {
         assertEquals(0L, VideoFullscreen.scrubMs(0.5f, 0))
         assertEquals(24_000L, VideoFullscreen.scrubMs(0.5f, 48_000))

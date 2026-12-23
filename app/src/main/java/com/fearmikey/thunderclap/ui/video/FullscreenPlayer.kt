@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -135,18 +136,24 @@ internal fun FullscreenPlayer(
                 ) {
                     // The player can report a little past the end (audio longer than video): never show more than the clip.
                     val pos = (scrubMs ?: clock.position.longValue).coerceIn(0, durationMs)
-                    ScrubBar(
-                        fraction = VideoFullscreen.fraction(pos, durationMs),
-                        ticks = VideoFullscreen.ticks(markers, durationMs),
-                        onScrub = { f ->
-                            touched()
-                            val ms = VideoFullscreen.scrubMs(f, durationMs)
-                            scrubMs = ms
-                            player.seekTo(ms)
-                            clock.position.longValue = ms
-                        },
-                        onScrubEnd = { scrubMs = null; touched() },
-                    )
+                    val scrub: @Composable (Modifier) -> Unit = { m ->
+                        ScrubBar(
+                            fraction = VideoFullscreen.fraction(pos, durationMs),
+                            ticks = VideoFullscreen.ticks(markers, durationMs),
+                            onScrub = { f ->
+                                touched()
+                                val ms = VideoFullscreen.scrubMs(f, durationMs)
+                                scrubMs = ms
+                                player.seekTo(ms)
+                                clock.position.longValue = ms
+                            },
+                            onScrubEnd = { scrubMs = null; touched() },
+                            modifier = m,
+                        )
+                    }
+                    // Sideways there is little height: one row, so the bar stays off the gauge and the score.
+                    val oneRow = LocalWindowInfo.current.containerSize.let { it.width > it.height }
+                    if (!oneRow) scrub(Modifier.fillMaxWidth())
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ControlButton(
                             if (clock.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
@@ -159,7 +166,7 @@ internal fun FullscreenPlayer(
                             style = Digits.style(15, FontWeight.SemiBold),
                             color = Color.White,
                         )
-                        Spacer(Modifier.weight(1f))
+                        if (oneRow) scrub(Modifier.weight(1f).padding(horizontal = 12.dp)) else Spacer(Modifier.weight(1f))
                         ControlButton(Icons.Filled.FullscreenExit, stringResource(R.string.video_exit_fullscreen), onExit)
                     }
                 }
@@ -177,9 +184,9 @@ private fun ControlButton(icon: ImageVector, label: String, onClick: () -> Unit)
 
 /** Slider with tick marks drawn over its track (beep white, shots blaze orange, dark edges for contrast). */
 @Composable
-private fun ScrubBar(fraction: Float, ticks: List<Float>, onScrub: (Float) -> Unit, onScrubEnd: () -> Unit) {
+private fun ScrubBar(fraction: Float, ticks: List<Float>, onScrub: (Float) -> Unit, onScrubEnd: () -> Unit, modifier: Modifier) {
     val scrubLabel = stringResource(R.string.video_scrub)
-    Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.height(48.dp), contentAlignment = Alignment.Center) {
         Slider(
             value = fraction,
             onValueChange = onScrub,

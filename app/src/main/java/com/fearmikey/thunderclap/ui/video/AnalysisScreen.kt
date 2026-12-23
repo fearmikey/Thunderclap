@@ -121,6 +121,7 @@ internal fun AnalysisScreen(
     pane: @Composable (PaneArgs) -> Unit,
     onBack: () -> Unit,
     onPick: () -> Unit,
+    onScoredVideos: () -> Unit,
     onStyle: () -> Unit,
     onExport: () -> Unit,
 ) {
@@ -225,6 +226,7 @@ internal fun AnalysisScreen(
                     IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.video_more), tint = Tc.Ink) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.video_pick_another)) }, onClick = { menu = false; onPick() })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.video_list_title)) }, onClick = { menu = false; onScoredVideos() })
                         if (st.phase == LoadPhase.READY) {
                             DropdownMenuItem(text = { Text(stringResource(R.string.video_start_over)) }, onClick = { menu = false; confirmStartOver = true })
                         }

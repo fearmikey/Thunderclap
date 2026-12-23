@@ -22,6 +22,15 @@ data class VideoSession(
 ) {
     val shotCount: Int get() = markers.toShotString().shotCount
 
+    /** Stage time as the scoring card shows it (official time first), or null without one. */
+    val timeMs: Long? get() = score.timeMs(markers.toShotString())
+
+    /** Hit factor, or null when no hits were entered or there is no time. */
+    val hitFactor: Double? get() = if (score.hits.isEmpty) null else score.hitFactor(markers.toShotString())
+
+    /** Same work on the same clip, whenever it was saved. */
+    fun sameWork(other: VideoSession): Boolean = copy(savedAtMs = 0) == other.copy(savedAtMs = 0)
+
     fun encode(): String = buildString {
         fun kv(k: String, v: Any?) { append(k).append('=').append(v ?: "").append('\n') }
         kv("v", 1)

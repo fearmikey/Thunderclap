@@ -66,12 +66,18 @@ import java.util.Date
  * Entry point of the video analysis flow (pick video -> detect beep + shots -> edit -> overlay -> export).
  * Contract for the app navigation: call this as a full screen; it calls [onBack] to leave.
  * [parTimesMs] preselects the par used for the overlay's par result (empty = none).
+ * [startInList] opens on the scored videos list (from History); Back from a clip returns to it.
  */
 @Composable
-fun VideoAnalysisRoute(onBack: () -> Unit, parTimesMs: List<Long> = emptyList()) {
+fun VideoAnalysisRoute(onBack: () -> Unit, parTimesMs: List<Long> = emptyList(), startInList: Boolean = false) {
     val vm: VideoAnalysisViewModel = viewModel()
     val st by vm.state.collectAsState()
     val resumable by vm.resumable.collectAsState()
+    val videos by vm.videos.collectAsState()
+    // The list is what shows while no clip is open (instead of the intro).
+    var listOpen by rememberSaveable { mutableStateOf(startInList) }
+    var leaveToList by rememberSaveable { mutableStateOf(false) }
+    var missing by remember { mutableStateOf<VideoSession?>(null) }
     var overlay by rememberSaveable { mutableStateOf(false) }
     var askedPicker by rememberSaveable { mutableStateOf(false) }
     var confirmLeave by rememberSaveable { mutableStateOf(false) }
@@ -94,13 +100,14 @@ fun VideoAnalysisRoute(onBack: () -> Unit, parTimesMs: List<Long> = emptyList())
     fun pick() = picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
 
     // First visit: the intro explains the feature (the picker used to open over it). Later visits
-    // go straight to the picker, unless there is work to continue.
+    // go straight to the picker, unless there are scored videos to go back to.
     LaunchedEffect(Unit) {
-        if (askedPicker || st.phase != LoadPhase.EMPTY) return@LaunchedEffect
+        val scored = vm.loadVideos()
+        if (listOpen || askedPicker || st.phase != LoadPhase.EMPTY) return@LaunchedEffect
         askedPicker = true
         val first = vm.takeFirstVisit()
-        val resumable = vm.findResumable()
-        if (!first && resumable == null && vm.state.value.phase == LoadPhase.EMPTY) pick()
+        vm.findResumable()
+        if (!first && scored.isEmpty() && vm.state.value.phase == LoadPhase.EMPTY) pick()
     }
 
     // No "saved" notification while the screen is visible; the result card shows it.
@@ -127,8 +134,25 @@ fun VideoAnalysisRoute(onBack: () -> Unit, parTimesMs: List<Long> = emptyList())
     }
 
     val exporting = st.export is ExportState.Running || st.export is ExportState.Saving
-    fun leave() { if (exporting) confirmLeave = true else onBack() }
-    BackHandler { if (overlay) overlay = false else leave() }
+    /** Closes the clip: back to the list when that is where it was opened (or asked for), else out. */
+    fun close() {
+        if (leaveToList) { listOpen = true; leaveToList = false }
+        if (!listOpen || st.phase == LoadPhase.EMPTY) return onBack()
+        overlay = false
+        fullscreen = false
+        vm.reset()
+        vm.setCallerPar(parTimesMs)
+    }
+    fun leave() { if (exporting) confirmLeave = true else close() }
+    fun leaveList() { if (startInList) onBack() else listOpen = false }
+    fun resume(s: VideoSession) { overlay = false; fullscreen = false; vm.resume(s) { missing = s } }
+    BackHandler {
+        when {
+            st.phase == LoadPhase.EMPTY && listOpen -> leaveList()
+            overlay -> overlay = false
+            else -> leave()
+        }
+    }
     BackHandler(enabled = fullscreen) { fullscreen = false }
 
     // One player view moved between the two screens (movableContentOf keeps the same TextureView),
@@ -163,17 +187,26 @@ fun VideoAnalysisRoute(onBack: () -> Unit, parTimesMs: List<Long> = emptyList())
         // The covered screen stays composed (keeps its state) but leaves the accessibility tree.
         Box(Modifier.fillMaxSize().then(if (showFullscreen) Modifier.clearAndSetSemantics { } else Modifier)) {
             when {
+                st.phase == LoadPhase.EMPTY && listOpen -> ScoredVideosScreen(
+                    vm, videos,
+                    onBack = { leaveList() },
+                    onPick = { pick() },
+                    onOpen = { resume(it) },
+                )
                 st.phase == LoadPhase.EMPTY -> EmptyScreen(
                     resumable = resumable,
+                    scored = videos?.size ?: 0,
+                    onScoredVideos = { listOpen = true },
                     onBack = onBack,
                     onPick = { pick() },
-                    onContinue = { s -> overlay = false; fullscreen = false; vm.resume(s) },
+                    onContinue = { resume(it) },
                 )
                 overlay -> OverlayScreen(vm, paneSlot, onBack = { overlay = false }, onExport = { export() })
                 else -> AnalysisScreen(
                     vm, clock, paneSlot,
                     onBack = { leave() },
                     onPick = { pick() },
+                    onScoredVideos = { leaveToList = true; leave() },
                     onStyle = { vm.player.pause(); overlay = true },
                     onExport = {
                         vm.player.pause()
@@ -199,24 +232,26 @@ fun VideoAnalysisRoute(onBack: () -> Unit, parTimesMs: List<Long> = emptyList())
 
     if (confirmLeave) {
         AlertDialog(
-            onDismissRequest = { confirmLeave = false },
+            onDismissRequest = { confirmLeave = false; leaveToList = false },
             containerColor = Tc.Surface1,
             title = { Text(stringResource(R.string.video_leave_title)) },
             text = { Text(stringResource(R.string.video_leave_body)) },
             confirmButton = {
-                TextButton(onClick = { confirmLeave = false; vm.cancelExport(); onBack() }) {
+                TextButton(onClick = { confirmLeave = false; vm.cancelExport(); close() }) {
                     Text(stringResource(R.string.video_leave_stop), color = Tc.Bad)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmLeave = false }) { Text(stringResource(R.string.video_keep_rendering), color = Tc.Ink) }
+                TextButton(onClick = { confirmLeave = false; leaveToList = false }) { Text(stringResource(R.string.video_keep_rendering), color = Tc.Ink) }
             },
         )
     }
+
+    missing?.let { MissingClipDialog(onPick = { missing = null; pick() }, onDismiss = { missing = null }) }
 }
 
 @Composable
-private fun EmptyScreen(resumable: VideoSession?, onBack: () -> Unit, onPick: () -> Unit, onContinue: (VideoSession) -> Unit) {
+private fun EmptyScreen(resumable: VideoSession?, scored: Int, onScoredVideos: () -> Unit, onBack: () -> Unit, onPick: () -> Unit, onContinue: (VideoSession) -> Unit) {
     Scaffold(containerColor = Tc.Bg, topBar = { VideoTopBar(stringResource(R.string.video_title_default), null, onBack) }) { pad ->
         Column(
             Modifier.padding(pad).fillMaxSize().padding(32.dp),
@@ -238,6 +273,11 @@ private fun EmptyScreen(resumable: VideoSession?, onBack: () -> Unit, onPick: ()
                         }
                         SmallButton(stringResource(R.string.video_continue), { onContinue(resumable) }, Modifier.padding(start = 8.dp), accent = true)
                     }
+                }
+            }
+            if (scored > 0) {
+                TextButton(onClick = onScoredVideos) {
+                    Text(stringResource(R.string.video_list_link, scored), color = Tc.Ink, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
