@@ -22,7 +22,8 @@ object VideoAnalysis {
     /**
      * Markers for the string that starts at [beep]: shots found by [VideoShotDetector] up to the next
      * beep candidate or the end of the clip, cut where the string ends
-     * ([VideoShotDetector.stringLength]: walking to the targets, talking and taping make noise later).
+     * ([VideoShotDetector.stringLength]: walking to the targets, talking and taping make noise later),
+     * plus quiet second shots inside it ([VideoShotDetector.withQuietSecondShots]).
      */
     fun markersFromBeep(
         audio: VideoAudio,
@@ -35,11 +36,10 @@ object VideoAnalysis {
         val sr = audio.sampleRate
         val nextBeep = candidates.firstOrNull { it.startSample > beep.endSample }?.startSample ?: Long.MAX_VALUE
         val from = beep.endSample + config.afterBeepMs.toLong() * sr / 1000
-        val shots = VideoShotDetector.detect(
-            audio.samples, sr, config, fromSample = from, toSample = nextBeep,
-            env = env ?: VideoShotDetector.envelope(audio.samples, sr),
-        )
-        val kept = shots.take(VideoShotDetector.stringLength(shots, sr, config))
+        val e = env ?: VideoShotDetector.envelope(audio.samples, sr)
+        val shots = VideoShotDetector.detect(audio.samples, sr, config, fromSample = from, toSample = nextBeep, env = e)
+        val string = shots.take(VideoShotDetector.stringLength(shots, sr, config))
+        val kept = VideoShotDetector.withQuietSecondShots(string, audio.samples, sr, config, e)
         return VideoMarkers(audio.msOf(beep.startSample), kept.map { audio.msOf(it.sample) })
     }
 

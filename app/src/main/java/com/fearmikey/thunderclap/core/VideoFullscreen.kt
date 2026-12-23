@@ -11,6 +11,9 @@ object VideoFullscreen {
      */
     fun wantsLandscape(width: Int, height: Int): Boolean = width > 0 && height > 0 && width * 100 > height * 105
 
+    /** Whether the small player's controls go under the video: a clip wider than tall leaves no free room beside it. */
+    fun controlsBelow(aspect: Float): Boolean = aspect > 1f
+
     /** Position for a scrub bar fraction, clamped to the clip. */
     fun scrubMs(fraction: Float, durationMs: Long): Long =
         if (durationMs <= 0) 0 else (fraction.coerceIn(0f, 1f).toDouble() * durationMs).toLong()

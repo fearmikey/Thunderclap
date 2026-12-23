@@ -15,6 +15,7 @@ import com.fearmikey.thunderclap.core.DetectionPreset
 import com.fearmikey.thunderclap.core.Drill
 import com.fearmikey.thunderclap.core.DrillPresets
 import com.fearmikey.thunderclap.core.FireMode
+import com.fearmikey.thunderclap.core.SessionEnd
 import com.fearmikey.thunderclap.core.withLastPar
 import com.fearmikey.thunderclap.core.withQuickPar
 import com.fearmikey.thunderclap.data.AppSettings
@@ -23,6 +24,7 @@ import com.fearmikey.thunderclap.data.DrillStore
 import com.fearmikey.thunderclap.data.DryOverConfirm
 import com.fearmikey.thunderclap.data.Session
 import com.fearmikey.thunderclap.data.SessionCsv
+import com.fearmikey.thunderclap.data.SessionRules
 import com.fearmikey.thunderclap.data.SessionStore
 import com.fearmikey.thunderclap.data.SettingsStore
 import com.fearmikey.thunderclap.data.StringRecord
@@ -113,9 +115,9 @@ class TimerViewModel(app: Application) : AndroidViewModel(app) {
         val d = drill.value
         val s = settings.value
         val cur = currentSession.value
-        val continuing = !forceNewSession && cur != null && cur.drillId == d.id && cur.fireMode == d.fireMode
+        val continued = cur.takeIf { !forceNewSession && SessionRules.continues(it, d, System.currentTimeMillis()) }
         forceNewSession = false
-        val session = if (continuing) cur else Session(
+        val session = continued ?: Session(
             id = "s" + System.currentTimeMillis(),
             drillId = d.id, drillName = d.name,
             startedAtEpochMs = System.currentTimeMillis(),
@@ -125,7 +127,7 @@ class TimerViewModel(app: Application) : AndroidViewModel(app) {
         _paused.value = false
         _pausedByNothingHeard.value = false
         _leftScreen.value = false
-        if (!continuing) setCurrentSession(null)
+        if (continued == null) setCurrentSession(null)
         engine.start(
             RunParams(
                 drill = d, detection = s.detection(d.fireMode), beep = s.beep, btDelayMs = s.btDelayMs,
@@ -152,13 +154,32 @@ class TimerViewModel(app: Application) : AndroidViewModel(app) {
         _pausedByNothingHeard.value = false
     }
 
-    /** End (dry fire): stop; the reps stay on screen and the next Start begins a new session. */
+    private val _sessionEnd = MutableStateFlow<SessionEnd>(SessionEnd.Idle)
+    /** Progress of [endSession]; the timer screen moves on to the summary (or home) once it has ended. */
+    val sessionEnd: StateFlow<SessionEnd> = _sessionEnd.asStateFlow()
+
+    /**
+     * End session: stop; the strings stay on screen and the next Start begins a new session. The rep in
+     * progress is saved by the engine thread, so [sessionEnd] turns to Ended only after that has arrived.
+     */
     fun endSession() {
+        if (_sessionEnd.value == SessionEnd.Stopping) return
+        _sessionEnd.value = SessionEnd.Stopping
         engine.stop(keepEmpty = false)
         forceNewSession = true
         _paused.value = false
         _pausedByNothingHeard.value = false
+        viewModelScope.launch {
+            engine.awaitStopped()
+            // Ended stays ended after the app was closed: the next Start must not pick this session up again.
+            statePrefs.edit { remove("current_session") }
+            val id = runSession?.id ?: _currentSessionId.value
+            _sessionEnd.value = SessionEnd.Ended(id?.takeIf { sessionStore.get(it)?.strings?.isNotEmpty() == true })
+        }
     }
+
+    /** The timer screen has moved on after [endSession]. */
+    fun sessionEndHandled() { _sessionEnd.value = SessionEnd.Idle }
 
     /**
      * The app left the screen (Home, another app, screen off) while a string or auto reps ran: stop rather

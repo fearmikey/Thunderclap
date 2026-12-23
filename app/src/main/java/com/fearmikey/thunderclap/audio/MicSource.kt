@@ -28,6 +28,9 @@ interface MicSource {
     /** Blocks until samples are available; returns the count, or a negative value on error. */
     fun read(buf: FloatArray): Int
 
+    /** True while the system feeds this input silence because something else has the microphone. */
+    fun silenced(): Boolean
+
     /** Latest capture timestamp, or null when the input doesn't provide one. */
     fun timestamp(): FrameTime?
 
@@ -76,6 +79,8 @@ class AudioRecordMicSource(private val context: Context) : MicSource {
 
     override fun read(buf: FloatArray): Int =
         record?.read(buf, 0, buf.size, AudioRecord.READ_BLOCKING) ?: -1
+
+    override fun silenced(): Boolean = record?.activeRecordingConfiguration?.isClientSilenced == true
 
     override fun timestamp(): FrameTime? {
         val r = record ?: return null

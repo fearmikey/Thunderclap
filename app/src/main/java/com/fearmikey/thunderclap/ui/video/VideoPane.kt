@@ -52,6 +52,7 @@ import com.fearmikey.thunderclap.core.MediaTime
 import com.fearmikey.thunderclap.core.OverlayStyle
 import com.fearmikey.thunderclap.core.Scorecard
 import com.fearmikey.thunderclap.core.ShotString
+import com.fearmikey.thunderclap.core.VideoFullscreen
 import com.fearmikey.thunderclap.ui.theme.Digits
 import com.fearmikey.thunderclap.video.HudLabels
 import com.fearmikey.thunderclap.video.HudRenderer
@@ -161,59 +162,73 @@ fun VideoPane(
         player.addListener(l)
         onDispose { player.removeListener(l) }
     }
-    val frame = if (fill) modifier.fillMaxSize() else modifier.fillMaxWidth().aspectRatio(16f / 9f)
-    Box(frame.background(Color.Black), contentAlignment = Alignment.Center) {
-        Box(Modifier.aspectRatio(videoAspect.coerceIn(0.2f, 5f))) {
-            PlayerSurface(player, Modifier.fillMaxSize(), surfaceType = SURFACE_TYPE_TEXTURE_VIEW)
-            val pos = clock.position.longValue
-            Canvas(Modifier.fillMaxSize()) {
-                drawIntoCanvas { c ->
-                    renderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), string, pos - (beepMs ?: 0), style, beepMs != null, score, gauge)
-                }
-            }
-        }
-        if (caption != null) {
-            Text(
-                caption, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 10.dp, vertical = 6.dp),
-            )
-        }
-        if (showControls) {
-            Row(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(40.dp)
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))))
-                    .padding(horizontal = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val playLabel = stringResource(if (clock.playing) R.string.video_pause else R.string.video_play)
-                Box(
-                    Modifier.size(36.dp).clickable {
-                        if (player.isPlaying) player.pause()
-                        else {
-                            if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
-                            player.play()
-                        }
-                    },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(if (clock.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, playLabel, tint = Color.White)
-                }
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    stringResource(R.string.video_position, MediaTime.precise(clock.position.longValue.coerceIn(0, durationMs)), MediaTime.whole(durationMs)),
-                    style = Digits.style(13, FontWeight.SemiBold),
-                    color = Color.White,
-                    fontSize = 13.sp,
-                )
-                if (onFullscreen != null) {
-                    Spacer(Modifier.weight(1f))
-                    Box(Modifier.size(40.dp).clickable(onClick = onFullscreen), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.Fullscreen, stringResource(R.string.video_fullscreen), tint = Color.White)
+    // A landscape clip fills the pane, so controls drawn over it would cover the HUD's bottom panels:
+    // they go under the video. A portrait clip leaves room beside it and keeps them in the frame.
+    val controlsBelow = showControls && !fill && VideoFullscreen.controlsBelow(videoAspect)
+    Box(
+        (if (fill) modifier.fillMaxSize() else modifier.fillMaxWidth()).background(Color.Black),
+        contentAlignment = Alignment.Center,
+    ) {
+        // With the phone sideways the height runs out first: the frame gets smaller instead of being cut off.
+        val frame = if (fill) Modifier.fillMaxSize()
+        else Modifier.padding(bottom = if (controlsBelow) CONTROLS_HEIGHT else 0.dp).aspectRatio(16f / 9f)
+        Box(frame, contentAlignment = Alignment.Center) {
+            Box(Modifier.aspectRatio(videoAspect.coerceIn(0.2f, 5f))) {
+                PlayerSurface(player, Modifier.fillMaxSize(), surfaceType = SURFACE_TYPE_TEXTURE_VIEW)
+                val pos = clock.position.longValue
+                Canvas(Modifier.fillMaxSize()) {
+                    drawIntoCanvas { c ->
+                        renderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), string, pos - (beepMs ?: 0), style, beepMs != null, score, gauge)
                     }
                 }
+            }
+            if (caption != null) {
+                Text(
+                    caption, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
+        }
+        if (showControls) {
+            val shade = Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))
+            PaneControls(
+                player, clock, durationMs, onFullscreen,
+                Modifier.align(Alignment.BottomCenter).then(if (controlsBelow) Modifier else Modifier.background(shade)),
+            )
+        }
+    }
+}
+
+private val CONTROLS_HEIGHT = 40.dp
+
+/** Play/pause, position and the full screen button. */
+@Composable
+private fun PaneControls(player: Player, clock: PlayerClock, durationMs: Long, onFullscreen: (() -> Unit)?, modifier: Modifier) {
+    Row(modifier.fillMaxWidth().height(CONTROLS_HEIGHT).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        val playLabel = stringResource(if (clock.playing) R.string.video_pause else R.string.video_play)
+        Box(
+            Modifier.size(36.dp).clickable {
+                if (player.isPlaying) player.pause()
+                else {
+                    if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
+                    player.play()
+                }
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(if (clock.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, playLabel, tint = Color.White)
+        }
+        Spacer(Modifier.width(4.dp))
+        Text(
+            stringResource(R.string.video_position, MediaTime.precise(clock.position.longValue.coerceIn(0, durationMs)), MediaTime.whole(durationMs)),
+            style = Digits.style(13, FontWeight.SemiBold),
+            color = Color.White,
+            fontSize = 13.sp,
+        )
+        if (onFullscreen != null) {
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.size(40.dp).clickable(onClick = onFullscreen), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Fullscreen, stringResource(R.string.video_fullscreen), tint = Color.White)
             }
         }
     }

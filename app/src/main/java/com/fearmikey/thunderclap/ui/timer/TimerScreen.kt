@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Hearing
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
@@ -95,8 +96,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fearmikey.thunderclap.R
 import com.fearmikey.thunderclap.audio.meterLevel
+import com.fearmikey.thunderclap.core.BackDialog
 import com.fearmikey.thunderclap.core.DetectionPreset
 import com.fearmikey.thunderclap.core.Drill
+import com.fearmikey.thunderclap.core.EndFlow
 import com.fearmikey.thunderclap.core.FireMode
 import com.fearmikey.thunderclap.core.ParSuggest
 import com.fearmikey.thunderclap.core.ParSuggestion
@@ -131,16 +134,19 @@ import com.fearmikey.thunderclap.ui.setup.accentOf
 import com.fearmikey.thunderclap.ui.theme.Condensed
 import com.fearmikey.thunderclap.ui.theme.Digits
 import com.fearmikey.thunderclap.ui.theme.Tc
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 /**
  * Running and result screen (mockups s1-s3, g7). The fire mode comes from the home screen; the top bar
  * shows it as a pill. Back returns home (asking first while a string runs); ending a dry session shows the
- * "dry fire is over" reminder unless it is switched off.
+ * "dry fire is over" reminder unless it is switched off, then the session's summary ([onSummary]).
  */
 @Composable
 fun TimerScreen(
     vm: TimerViewModel,
     onHome: () -> Unit,
+    onSummary: (String) -> Unit,
     onReview: (String) -> Unit,
     onChangeDrill: () -> Unit,
     onOpenHistory: () -> Unit,
@@ -170,7 +176,8 @@ fun TimerScreen(
         if (snap.micFailed) Toast.makeText(context, resources.getString(R.string.mic_failed), Toast.LENGTH_LONG).show()
     }
 
-    var confirmStop by rememberSaveable { mutableStateOf(false) }
+    var backDialog by rememberSaveable { mutableStateOf(BackDialog.CLOSED) }
+    var ending by rememberSaveable { mutableStateOf(false) }
     var dryOver by rememberSaveable { mutableStateOf(false) }
     var editPar by rememberSaveable { mutableStateOf(false) }
     val mic = rememberMicPermission()
@@ -186,25 +193,36 @@ fun TimerScreen(
     val start = { if (!needsPar()) { if (vm.needsMicPermission()) mic.request(onGranted = vm::start) else vm.start() } }
 
     val dry = drill.fireMode == FireMode.DRY
-    /** End session: a new session starts next time; dry fire reminds you to say it's over. */
+    /** End session: a new session starts next time; dry fire reminds you to say it's over, then the summary. */
     val endSession = {
-        vm.endSession()
-        if (dry && settings.dryOver != DryOverConfirm.OFF) dryOver = true else onHome()
+        if (!ending) {
+            vm.endSession()
+            if (dry && settings.dryOver != DryOverConfirm.OFF) dryOver = true
+            ending = true
+        }
+    }
+    LaunchedEffect(ending, dryOver) {
+        if (!ending) return@LaunchedEffect
+        val next = vm.sessionEnd.map { EndFlow.step(confirmOpen = dryOver, end = it) }.first { it != EndFlow.Step.Wait }
+        ending = false
+        vm.sessionEndHandled()
+        if (next is EndFlow.Step.Summary) onSummary(next.sessionId) else onHome()
     }
     /** Back: live keeps the session (Quick start continues it); leaving dry fire ends it. */
     val leave = { if (dry) endSession() else onHome() }
-    val back = { if (snap.active) confirmStop = true else leave() }
+    val back = { backDialog = BackDialog.onBack(snap.active); if (!backDialog.open) leave() }
     BackHandler { back() }
-    // The string (or rep) can end by itself behind the dialog: then there is nothing left to stop.
-    LaunchedEffect(snap.active) { if (!snap.active) confirmStop = false }
-    if (confirmStop) {
+    // The string (or rep) can end by itself behind the dialog: the words change, the way out stays.
+    LaunchedEffect(snap.active) { backDialog = backDialog.onActive(snap.active) }
+    if (backDialog.open) {
         StopConfirmDialog(
             dry = dry,
-            onStop = { confirmStop = false; if (dry) endSession() else { vm.stop(); onHome() } },
-            onKeep = { confirmStop = false },
+            ended = backDialog == BackDialog.ENDED,
+            onStop = { backDialog = BackDialog.CLOSED; if (dry) endSession() else { vm.stop(); onHome() } },
+            onKeep = { backDialog = BackDialog.CLOSED },
         )
     }
-    if (dryOver) DryOverDialog(settings.dryOver) { dryOver = false; onHome() }
+    if (dryOver) DryOverDialog(settings.dryOver) { dryOver = false }
     if (editPar) QuickParDialog(drill, onDismiss = { editPar = false }, onSet = { ms -> vm.setPar(drill.id, ms) })
 
     val running = snap.timer.phase == Phase.DELAY || snap.timer.phase == Phase.RUNNING
@@ -226,7 +244,8 @@ fun TimerScreen(
         if (snap.active) { if (dry) vm.pause() else vm.stopForLeaving() }
         onOpenSettings()
     }
-    val showHint = snap.timer.showNoShotHint(snap.nowMs, drill)
+    // While something else has the mic, the notice says why nothing is heard; sensitivity can't help.
+    val showHint = !snap.micSilenced && snap.timer.showNoShotHint(snap.nowMs, drill)
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         AppBar(
@@ -236,6 +255,8 @@ fun TimerScreen(
             onHistory = if (snap.active) null else onOpenHistory,
         )
         if (!snap.active) ParBar(drill, onEdit = { editPar = true })
+        if (snap.micLost && !snap.active) Notice(stringResource(R.string.mic_lost))
+        else if (snap.micSilenced) Notice(stringResource(R.string.mic_silenced), Icons.Rounded.MicOff, Tc.Bad)
         if (leftScreen && !snap.active) Notice(stringResource(if (dry) R.string.left_screen_paused else R.string.left_screen_stopped))
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
@@ -382,14 +403,14 @@ private fun ParBar(d: Drill, onEdit: () -> Unit) {
 
 /** One-line note under the top bar (e.g. stopped because the app left the screen). */
 @Composable
-private fun Notice(text: String) {
+private fun Notice(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Rounded.Info, tint: Color = Tc.Muted) {
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).clip(RoundedCornerShape(12.dp)).background(Tc.Surface2)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(Icons.Rounded.Info, null, Modifier.size(18.dp), tint = Tc.Muted)
+        Icon(icon, null, Modifier.size(18.dp), tint = tint)
         Text(text, fontSize = 13.sp, lineHeight = 18.sp, color = Tc.Ink)
     }
 }
@@ -491,7 +512,7 @@ private fun ResultContent(
             Text(stringResource(R.string.rest_next_in, left.toInt()), style = TcText.rowSub.copy(color = Tc.Live), modifier = Modifier.padding(start = 4.dp))
         }
         StatsRow(str)
-        if (rec != null && rec.shotsMs.isEmpty() && d.listens && snap.timer.phase != Phase.REST) {
+        if (rec != null && rec.shotsMs.isEmpty() && d.listens && !snap.micSilenced && snap.timer.phase != Phase.REST) {
             NotHearingCard(
                 stringResource(R.string.hint_none_title), stringResource(R.string.hint_none_body), Tc.Live, onAdjust,
                 Modifier.padding(top = 16.dp),
@@ -790,7 +811,7 @@ private fun DryContent(
                 stringResource(R.string.hint_title_click), stringResource(R.string.hint_body_click, endS), Tc.Dry, onAdjust,
                 Modifier.padding(top = 12.dp),
             )
-        } else if (!snap.active && d.clickDetection && reps.lastOrNull()?.shotsMs?.isEmpty() == true && (!paused || pausedByNothingHeard)) {
+        } else if (!snap.active && !snap.micSilenced && d.clickDetection && reps.lastOrNull()?.shotsMs?.isEmpty() == true && (!paused || pausedByNothingHeard)) {
             // Only about the rep that heard nothing: not after a Pause the user chose.
             NotHearingCard(
                 stringResource(R.string.hint_none_title_click),

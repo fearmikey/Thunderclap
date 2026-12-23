@@ -138,6 +138,7 @@ private data class UndoEntry(val markers: VideoMarkers, val preset: DetectionPre
 class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = OverlayPrefs(app)
     private val sessions = VideoSessionStore(app)
+    private val clips = ScoredClips(app)
 
     private val _state = MutableStateFlow(
         VideoUiState(
@@ -153,6 +154,15 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
     /** The last clip worked on, when it can still be opened (the intro screen offers to continue it). */
     private val _resumable = MutableStateFlow<VideoSession?>(null)
     val resumable: StateFlow<VideoSession?> = _resumable.asStateFlow()
+
+    /** Every scored clip, newest first; null until loaded. */
+    private val _videos = MutableStateFlow<List<VideoSession>?>(null)
+    val videos: StateFlow<List<VideoSession>?> = _videos.asStateFlow()
+
+    /** The video just deleted from the list, while Undo is offered. */
+    private val _deletedVideo = MutableStateFlow<VideoSession?>(null)
+    val deletedVideo: StateFlow<VideoSession?> = _deletedVideo.asStateFlow()
+    private var deleteJob: Job? = null
 
     /**
      * Markers worth a second look (marker index -> reason), from the splits, each marker's loudness,
@@ -249,7 +259,7 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
             var last: VideoSession? = null
             _state.collect { st ->
                 val s = sessionOf(st) ?: return@collect
-                if (last != null && s.copy(savedAtMs = 0) == last!!.copy(savedAtMs = 0)) return@collect
+                if (last?.sameWork(s) == true) return@collect
                 last = s
                 saveJob?.cancel()
                 saveJob = launch(Dispatchers.IO) {
@@ -334,7 +344,11 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
                     restore(saved, cands)
                     _state.update { it.copy(phase = LoadPhase.READY) }
                 }
-                cands.isEmpty() -> _state.update { it.copy(phase = LoadPhase.READY, issue = AnalysisIssue.NO_BEEP) }
+                cands.isEmpty() -> {
+                    _state.update { it.copy(issue = AnalysisIssue.NO_BEEP) }
+                    saved?.let { restore(it, cands) } // hits entered without a beep
+                    _state.update { it.copy(phase = LoadPhase.READY) }
+                }
                 else -> {
                     analyzeFrom(cands[0], 0, pushUndo = false)
                     _state.update { it.copy(phase = LoadPhase.READY) }
@@ -364,8 +378,44 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
 
     fun consumeRestored() = _state.update { it.copy(restoredAtMs = null) }
 
-    /** Opens the clip of [s] again (from the intro screen's "Continue"). */
-    fun resume(s: VideoSession) = open(s.uri.toUri())
+    /**
+     * Opens the clip of [s] again ("Continue", scored videos list). When the file is gone or can't be
+     * read any more, nothing is opened (that would overwrite the saved work) and [onMissing] is called.
+     */
+    fun resume(s: VideoSession, onMissing: () -> Unit) {
+        viewModelScope.launch { if (clips.canOpen(s.uri)) open(s.uri.toUri()) else onMissing() }
+    }
+
+    // ---- scored videos list
+
+    suspend fun preview(s: VideoSession): ClipPreview = clips.preview(s.uri)
+
+    suspend fun loadVideos(): List<VideoSession> =
+        withContext(Dispatchers.IO) { sessions.all() }.also { _videos.value = it }
+
+    /** Forgets the work on a clip (the video itself is never touched); [undoDeleteVideo] brings it back. */
+    fun deleteVideo(s: VideoSession) {
+        deleteJob?.cancel()
+        sessions.remove(s.uri)
+        _videos.update { l -> l?.filterNot { it.uri == s.uri } }
+        _deletedVideo.value = s
+        refreshResumable()
+        deleteJob = viewModelScope.launch {
+            delay(UNDO_DELETE_MS)
+            _deletedVideo.value = null
+            withContext(Dispatchers.IO) { clips.releaseUnused(sessions.all(), _state.value.uri) }
+        }
+    }
+
+    fun undoDeleteVideo() {
+        val s = _deletedVideo.value ?: return
+        deleteJob?.cancel()
+        _deletedVideo.value = null
+        // The clip may have been picked and scored again meanwhile: the newer work stays.
+        if (sessions.find(s.uri.toUri(), s.fingerprint) == null) sessions.save(s)
+        viewModelScope.launch { loadVideos() }
+        refreshResumable()
+    }
 
     /** Overflow "Start over": detects the beep and shots again and clears hits and official time. */
     fun startOver() {
@@ -656,11 +706,12 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
         player.clearMediaItems()
         audio = null; envelope = null; shotEnvelope = null; undo.clear(); autoMarkers = null
         _state.update {
-            VideoUiState(style = it.style, score = Scorecard(powerFactor = it.score.powerFactor), preset = prefs.loadPreset(), exportSize = it.exportSize)
+            VideoUiState(style = it.style, score = Scorecard(powerFactor = it.score.powerFactor), preset = prefs.loadPreset(), exportSize = it.exportSize, trimToRun = it.trimToRun)
         }
         parFromCaller = emptyList()
         if (ExportNotifier.notice.value !is ExportNotice.Gone) ExportNotifier.notice.value = ExportNotice.Gone
         refreshResumable()
+        viewModelScope.launch { loadVideos() }
     }
 
     /** Writes the current clip's work right away (leaving the screen or opening another clip). */
@@ -692,15 +743,9 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { findResumable() }
     }
 
-    /** The last clip worked on, if it can still be opened; also published as [resumable]. */
-    suspend fun findResumable(): VideoSession? = withContext(Dispatchers.IO) {
-        val app = getApplication<Application>()
-        val s = sessions.latest()
-        val readable = s != null && runCatching {
-            app.contentResolver.openAssetFileDescriptor(s.uri.toUri(), "r")?.use { true } ?: false
-        }.getOrDefault(false)
-        (if (readable) s else null).also { _resumable.value = it }
-    }
+    /** The last clip worked on that can still be opened; also published as [resumable]. */
+    suspend fun findResumable(): VideoSession? =
+        withContext(Dispatchers.IO) { sessions.all() }.firstOrNull { clips.canOpen(it.uri) }.also { _resumable.value = it }
 
     /** First visit: show the intro instead of jumping straight into the photo picker. */
     fun takeFirstVisit(): Boolean {
@@ -718,6 +763,7 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
 
     private companion object {
         const val TAG = "TcVideo"
+        const val UNDO_DELETE_MS = 8_000L
     }
 
     /** The photo picker hides the original file name, so exports are named by date. */

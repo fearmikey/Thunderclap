@@ -33,6 +33,7 @@ class SettingsStore(context: Context) {
                 echoMs = prefs.getInt("${prefix}_echo", def.echoMs).coerceIn(0, 1_000),
                 riseDb = prefs.getFloat("${prefix}_rise", def.riseDb.toFloat()).toDouble(),
                 highPassHz = prefs.getFloat("${prefix}_hp", def.highPassHz.toFloat()).toDouble(),
+                voiceFilter = prefs.getBoolean("${prefix}_voice_filter", def.voiceFilter),
             )
         }.getOrDefault(def)
         fun preset(key: String, def: DetectionPreset) =
@@ -42,13 +43,24 @@ class SettingsStore(context: Context) {
         return AppSettings(
             beep = BeepSettings(
                 volume = prefs.getFloat("beep_volume", d.beep.volume).coerceIn(0f, 1f),
-                pitchHz = prefs.getInt("beep_pitch", d.beep.pitchHz).coerceIn(800, 4_000),
+                pitchHz = BeepSettings.pitchFromStored(
+                    if (prefs.contains("beep_pitch")) prefs.getInt("beep_pitch", d.beep.pitchHz) else null,
+                    prefs.getBoolean("beep_pitch_default_2332", false),
+                ),
                 durationMs = prefs.getInt("beep_duration", d.beep.durationMs).coerceIn(50, 1_000),
             ),
             btDelayMs = prefs.getInt("bt_delay", d.btDelayMs).coerceIn(0, 1_000),
             fireMode = fireMode,
             livePreset = preset("live_preset", d.livePreset),
-            liveDetection = det("live", d.liveDetection),
+            liveDetection = det("live", d.liveDetection).let {
+                it.copy(
+                    sensitivity = DetectionConfig.liveSensitivityFromStored(
+                        preset("live_preset", d.livePreset), it.sensitivity,
+                        calibrated = prefs.getBoolean("live_calibrated", false),
+                        savedWithNewDefaults = prefs.contains("live_voice_filter"),
+                    ),
+                )
+            },
             dryPreset = preset("dry_preset", d.dryPreset),
             dryDetection = det("dry", d.dryDetection),
             lastDrillId = lastDrill,
@@ -72,6 +84,7 @@ class SettingsStore(context: Context) {
     private fun save(s: AppSettings) = prefs.edit {
         putFloat("beep_volume", s.beep.volume)
         putInt("beep_pitch", s.beep.pitchHz)
+        putBoolean("beep_pitch_default_2332", true)
         putInt("beep_duration", s.beep.durationMs)
         putInt("bt_delay", s.btDelayMs)
         putString("fire_mode", s.fireMode.name)
@@ -82,6 +95,7 @@ class SettingsStore(context: Context) {
             putInt("${p}_echo", c.echoMs)
             putFloat("${p}_rise", c.riseDb.toFloat())
             putFloat("${p}_hp", c.highPassHz.toFloat())
+            putBoolean("${p}_voice_filter", c.voiceFilter)
         }
         putString("last_drill", s.lastDrillId)
         putBoolean("debug_file_mic", s.debugFileMic)

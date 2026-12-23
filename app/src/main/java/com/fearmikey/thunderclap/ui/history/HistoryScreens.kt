@@ -46,6 +46,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -78,6 +79,7 @@ import com.fearmikey.thunderclap.data.Session
 import com.fearmikey.thunderclap.data.SessionCsv
 import com.fearmikey.thunderclap.data.StringRecord
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import com.fearmikey.thunderclap.timer.TimerViewModel
 import com.fearmikey.thunderclap.ui.components.RowDivider
@@ -92,7 +94,9 @@ import com.fearmikey.thunderclap.ui.theme.Digits
 import com.fearmikey.thunderclap.ui.theme.Tc
 import com.fearmikey.thunderclap.ui.timer.Fmt
 import com.fearmikey.thunderclap.ui.timer.presetLabel
+import com.fearmikey.thunderclap.video.VideoSessionStore
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -131,11 +135,14 @@ private fun countLabel(s: Session): String = pluralStringResource(
 /** History list: one card per session, newest first. Long-press deletes. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun HistoryScreen(vm: TimerViewModel, onBack: () -> Unit, onOpen: (String) -> Unit) {
+fun HistoryScreen(vm: TimerViewModel, onBack: () -> Unit, onOpen: (String) -> Unit, onScoredVideos: () -> Unit) {
     val sessions by vm.sessions.collectAsStateWithLifecycle()
     var deleting by remember { mutableStateOf<Session?>(null) }
+    val context = LocalContext.current
+    val videos by produceState(0) { value = withContext(Dispatchers.IO) { VideoSessionStore(context).count() } }
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         TopBar(stringResource(R.string.history_title), onBack)
+        if (videos > 0) ScoredVideosLink(videos, onScoredVideos, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
         if (sessions.isEmpty()) {
             Text(stringResource(R.string.history_empty), style = TcText.rowSub, modifier = Modifier.padding(24.dp))
         }
@@ -173,6 +180,22 @@ fun HistoryScreen(vm: TimerViewModel, onBack: () -> Unit, onOpen: (String) -> Un
             dismissButton = { TextButton({ deleting = null }) { Text(stringResource(R.string.action_cancel)) } },
             containerColor = Tc.Surface2,
         )
+    }
+}
+
+/** Videos scored without a timer session have their own list; this is the way there from History. */
+@Composable
+private fun ScoredVideosLink(count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    TcCard(modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.VideoLibrary, null, tint = Tc.Live)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.video_list_title), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Tc.Ink)
+                Text(pluralStringResource(R.plurals.video_list_count, count, count), fontSize = 13.sp, color = Tc.Muted)
+            }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Tc.Muted)
+        }
     }
 }
 

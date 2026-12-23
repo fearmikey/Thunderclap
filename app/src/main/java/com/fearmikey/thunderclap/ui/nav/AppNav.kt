@@ -20,6 +20,7 @@ import com.fearmikey.thunderclap.ui.home.HomeScreen
 import com.fearmikey.thunderclap.ui.settings.SettingsScreen
 import com.fearmikey.thunderclap.ui.setup.SetupEntry
 import com.fearmikey.thunderclap.ui.setup.SetupScreen
+import com.fearmikey.thunderclap.ui.timer.SummaryScreen
 import com.fearmikey.thunderclap.ui.timer.TimerScreen
 import com.fearmikey.thunderclap.ui.video.VideoAnalysisRoute
 
@@ -32,28 +33,35 @@ sealed interface Dest {
     data object Timer : Dest
     /** Drill editor for [drillId], or a new drill when null. */
     data class Drill(val drillId: String?) : Dest
+    /** Numbers of the session that was just ended. */
+    data class Summary(val sessionId: String) : Dest
     data object Settings : Dest
     data object History : Dest
     data class Review(val sessionId: String) : Dest
     data class Video(val parTimesMs: List<Long>) : Dest
+    data object ScoredVideos : Dest
 
     fun encode(): String = when (this) {
         Home -> "home"
         is Setup -> "setup:${mode.name}:${entry.name}"
         Timer -> "timer"
         is Drill -> "drill:" + drillId.orEmpty()
+        is Summary -> "summary:$sessionId"
         Settings -> "settings"
         History -> "history"
         is Review -> "review:$sessionId"
         is Video -> "video:" + parTimesMs.joinToString(",")
+        ScoredVideos -> "scored"
     }
 
     companion object {
         fun decode(s: String): Dest = when {
             s == "timer" -> Timer
             s.startsWith("drill:") -> Drill(s.removePrefix("drill:").ifEmpty { null })
+            s.startsWith("summary:") -> Summary(s.removePrefix("summary:"))
             s == "settings" -> Settings
             s == "history" -> History
+            s == "scored" -> ScoredVideos
             s.startsWith("setup:") -> s.split(':').let { p ->
                 val mode = FireMode.entries.firstOrNull { it.name == p.getOrNull(1) } ?: FireMode.LIVE
                 Setup(mode, SetupEntry.entries.firstOrNull { it.name == p.getOrNull(2) } ?: SetupEntry.HOME)
@@ -114,16 +122,19 @@ fun AppNav(vm: TimerViewModel) {
                 Dest.Timer -> TimerScreen(
                     vm,
                     onHome = { resetTo(null) },
+                    onSummary = { resetTo(Dest.Summary(it)) },
                     onReview = { push(Dest.Review(it)) },
                     onChangeDrill = { push(Dest.Setup(vm.settings.value.fireMode, SetupEntry.CHANGE_DRILL)) },
                     onOpenHistory = { push(Dest.History) },
                     onOpenSettings = { push(Dest.Settings) },
                 )
                 is Dest.Drill -> DrillScreen(vm, d.drillId, onBack = ::pop)
+                is Dest.Summary -> SummaryScreen(vm, d.sessionId, onDone = { resetTo(null) }, onOpen = { push(Dest.Review(d.sessionId)) })
                 Dest.Settings -> SettingsScreen(vm, onBack = ::pop)
-                Dest.History -> HistoryScreen(vm, onBack = ::pop, onOpen = { push(Dest.Review(it)) })
+                Dest.History -> HistoryScreen(vm, onBack = ::pop, onOpen = { push(Dest.Review(it)) }, onScoredVideos = { push(Dest.ScoredVideos) })
                 is Dest.Review -> ReviewScreen(vm, d.sessionId, onBack = ::pop, onAnalyzeVideo = { push(Dest.Video(it)) })
                 is Dest.Video -> VideoAnalysisRoute(onBack = ::pop, parTimesMs = d.parTimesMs)
+                Dest.ScoredVideos -> VideoAnalysisRoute(onBack = ::pop, startInList = true)
             }
         }
     }

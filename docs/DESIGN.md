@@ -29,12 +29,19 @@ frequency hint, searched in the window around the scheduled beep), so output lat
 delay and scheduling jitter cancel out. If the mic can't hear the beep (Bluetooth earpiece, muted
 phone), fall back to `AudioTrack.getTimestamp` vs `AudioRecord.getTimestamp`, minus the
 user's Bluetooth delay compensation. Par beeps are scheduled from the same reference.
+The output track is a stream that stays open for the whole run, and Android keeps such a track silent after `play()`
+until its start threshold is buffered (default: the whole buffer, more than two beeps here). `BeepPlayer` sets the
+threshold to 1 frame (API 31+) or shrinks the buffer to one beep (older), so each beep starts when it is written.
+Check with `dumpsys media.audio_flinger`: the track's Server count must grow by one beep length per beep.
 The detector ignores the beep window itself (`ignoreUntil`) and anything earlier than 80 ms
 after the beep (human reaction floor).
 
 ## Detection
 - Sensitivity 1-10 maps to a threshold of -6 to -50 dBFS (`DetectionConfig.thresholdDbfs`).
-- Presets: Outdoor (5, echo 60 ms), Indoor (4, echo 90 ms), Dry fire (9, echo 40 ms, 1 kHz high-pass), Custom.
+- Presets: Outdoor (2, echo 60 ms), Indoor (2, echo 90 ms), Dry fire (9, echo 40 ms, 1 kHz high-pass), Custom.
+- Live voice filter (`DetectionConfig.voiceFilter`, off for dry fire): a voice is a train of pulses that each look like
+  an onset. 25 ms after an onset it counts only if it stands 6 dB above the 30 ms before it and has energy above 8 kHz,
+  or if it nearly overloads the mic (-3 dBFS), as a shot next to the phone does. Shot times are not affected.
 - Calibration: user fires 3 shots (or 3 clicks); sensitivity is set so the quietest is 6 dB over threshold.
 - Video (`VideoShotDetector`): phone audio runs through automatic gain control and a noise gate, so level says
   little. A shot is a jump of the energy above 2 kHz (2.5 ms hops, 512-point FFT) of at least 8 dB (Indoor 9 dB)
@@ -42,6 +49,18 @@ after the beep (human reaction floor).
   than 12 dB below the loudest are dropped (other bays, talking). Nothing counts in the first 150 ms after the
   beep (its echo). String end: a gap over 4 s always ends it; a gap over 1 s (movement, reload) only continues
   when the next shot is within 4 dB of the string's median peak. Every marker stays editable.
+- Speech in video audio: the RO reading the time out loud right after the string is as loud and as sudden as the
+  shots after the phone's processing, but a gunshot fills the whole spectrum and a voice doesn't. A burst is skipped
+  when its energy at 8-15 kHz is 28 dB under the rest (vowels) or its energy at 0.3-2 kHz is 16 dB under the rest
+  ("s", "f"). On real clips the shots stay at -19 / -11 dB or above and the spoken bursts at -39 / -21 dB or below. The
+  vowel limit also has to be 16 dB under the clip's third brightest loud burst, so a muffled recording keeps its
+  shots, and the check is off when the sample rate has no room for 15 kHz.
+- Quiet second shot: after a silence the phone's gain is wide open, the first shot slams it down and the next one, about
+  0.2 s later, comes through 14-17 dB lower, under the 12 dB loudness limit. Between the first shot of an array and
+  the next one found (600 ms at most), a burst within 300 ms that jumps by 25 dB or more, is at most 20 dB under the
+  loudest shot and isn't a voice counts as a shot. It only fills in between two shots, so the first shot and the total
+  never change. An echo as sharp as that would be added too (none in the clips so far); it gets the "much quieter"
+  hint.
 
 ## Guided live/dry flow
 Approved by the owner (Dec 19, 2026), mockups `docs/design/guided/` (Guided.html, g1-g7).
@@ -88,11 +107,18 @@ Approved by the owner (Dec 19, 2026), mockups `docs/design/guided/` (Guided.html
   session) and, when the latest string beats every earlier string of the session and the drill's par, "Best of today"
   with a par suggestion rounded down to 0.05 s (`ParSuggest`; Set changes the drill's last par).
 - **Leaving**: back (system or the top bar arrow) from the timer returns Home (asking first while a string runs:
-  live "Stop this string?" stops and keeps the string; dry fire "End dry fire?" ends the session; the dialog closes
-  by itself when the string ends behind it).
-  Live fire keeps the session, so Quick start continues it; End session starts a new one. Ending or leaving a dry
+  live "Stop this string?" stops and keeps the string; dry fire "End dry fire?" ends the session). When the live string
+  ends by itself behind the dialog, the dialog stays and turns into "String finished" with Leave / Stay (`BackDialog`):
+  closing it lost a tap on Stop that was already on its way.
+  Live fire keeps the session, so Quick start continues it, unless the last string is more than 6 hours old
+  (`SessionRules`); End session starts a new one, also after the app was closed. Ending or leaving a dry
   session shows the "dry fire is over" confirmation per the setting: Say it ("Say it out loud before you reload.",
   OK), Tap it (a "Dry fire is over" button; Back and tapping outside don't dismiss it), or Off.
+- **Session summary** (`SessionSummary`, `SummaryScreen`): after End session (live) or after the dry-fire-over
+  confirmation (dry): strings/reps, best with its number, average, first-shot average and best split (only when a string
+  had more than one shot), par (when all strings ran with the same one) and how many were under it. Done goes home, Open
+  in History opens the session's review. Skipped when nothing was recorded. `EndFlow` waits until the interrupted rep has
+  been saved. Leaving live fire with Back doesn't end the session, so it shows no summary.
 - **Timer screen**: portrait only (big digits and splits need the height, and a phone on
   a belt shouldn't relayout mid-string). Between strings the top bar has back, the drill pill (tap = change drill)
   and History, and a Par chip opens the quick par editor.
@@ -100,6 +126,9 @@ Approved by the owner (Dec 19, 2026), mockups `docs/design/guided/` (Guided.html
   shots?" card with Adjust sensitivity (opens Beep & detection) replaces the stop text; the string ends by itself at
   15 s (or 3 s after the last par beep if later), never auto-repeats, and is saved as a no-shot string with the same
   card on the result. Dry auto reps pause instead of cycling.
+- **Microphone trouble**: a read error ends the string like STOP (shots kept, `micLost` notice). When Android feeds the
+  app silence (`isClientSilenced`: a call, another app, the privacy switch), a notice says so in place of the
+  sensitivity hint.
 - **Saved strings**: every string that reached the start beep is saved, including live STOP with no shots and a
   live string stopped by leaving the app, so History matches what happened. Only a dry rep interrupted before any
   click by Pause, End or Next rep is dropped, and it gives its rep number back.
@@ -199,10 +228,23 @@ Approved by the owner (Dec 19, 2026), mockups `docs/design/guided/` (Guided.html
    (ViewModel) and the full-screen flag (saveable). A new player surface (rotation, moving the pane) gets a frame
    again: in place, or the last frame when the clip has ended (it stayed black there).
 8. Saved work: every change on a clip (markers, preset, par, hits, official time, hit factor gauge) is saved per clip
-   (`VideoSessionStore`, 20 most recent, times and counts only) and restored when the same clip is opened again
+   (`VideoSessionStore`, 200 most recent, times and counts only) and restored when the same clip is opened again
    (matched by uri or by duration + size + file size), with a "Picked up where you left off" note; the intro
    screen offers "Continue" for the last one, the overflow menu "Start over". Back never loses work.
-9. Landscape: video on the left, the cards scroll on the right; compact bottom bar.
+   **Scored videos** (`ScoredVideosScreen`, inside `VideoAnalysisRoute`; opened from the History link, the intro and the
+   analysis menu): every saved clip, newest work first, with thumbnail, time (official first), hit factor when hits exist,
+   shots and the date of the last change (opening a clip without changing it keeps the date). Tap reopens it, Back
+   returns to the list. Delete asks, then offers Undo for 8 s; it only forgets the saved numbers. Thumbnails come from
+   the system on the fly and are never stored. Access: the picker's uri is made persistable when a clip is opened;
+   Android keeps 512 such grants per app and silently drops the oldest, so the app keeps 200 clips and gives back grants
+   it no longer uses after a delete. Every row checks that its clip can still be read (again on each return to the app);
+   a missing one keeps its numbers and says "Video can't be opened", and tapping it explains and offers to pick the file
+   again, which reconnects the work by fingerprint. A missing clip is never opened: that would overwrite its saved work.
+9. Landscape: video on the left, the cards scroll on the right; compact bottom bar. The preview frame shrinks to the
+   height that is left. A landscape clip fills the 16:9 pane, so its controls sit under the video instead of over the
+   HUD (`VideoFullscreen.controlsBelow`); full screen in landscape has play, time, scrub bar and exit in one row, which
+   covers the timeline, or the lower edge of panels in a bottom corner, until a tap hides it. Checked with a true 1280x720 clip made from a real one, also stored with a
+   180 degree rotation tag: preview, full screen, gauge and 720p export.
 
 ### Phone formats
 - Audio is decoded to mono float at the track's own rate (44.1/48 kHz, mono/stereo/multichannel averaged; AAC, Opus

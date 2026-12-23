@@ -355,16 +355,23 @@ fun DryOverDialog(mode: DryOverConfirm, onOk: () -> Unit) {
 
 /**
  * Back while a string or rep runs. Live: stop the string (kept, like STOP) and leave; the session goes on.
- * Dry fire: leaving ends the session, so the dialog says that, in rep words.
+ * Dry fire: leaving ends the session, so the dialog says that, in rep words. [ended]: the live string ended by
+ * itself meanwhile, so it only asks whether to leave (the dry question stays true either way).
  */
 @Composable
-fun StopConfirmDialog(dry: Boolean, onStop: () -> Unit, onKeep: () -> Unit) {
+fun StopConfirmDialog(dry: Boolean, ended: Boolean, onStop: () -> Unit, onKeep: () -> Unit) {
+    val (title, body, stop) = when {
+        dry -> Triple(R.string.stop_confirm_title_dry, R.string.stop_confirm_body_dry, R.string.stop_confirm_end_dry)
+        ended -> Triple(R.string.stop_confirm_title_ended, R.string.stop_confirm_body_ended, R.string.stop_confirm_leave)
+        else -> Triple(R.string.stop_confirm_title, R.string.stop_confirm_body, R.string.stop_confirm_stop)
+    }
     AlertDialog(
         onDismissRequest = onKeep,
-        title = { Text(stringResource(if (dry) R.string.stop_confirm_title_dry else R.string.stop_confirm_title)) },
-        text = { Text(stringResource(if (dry) R.string.stop_confirm_body_dry else R.string.stop_confirm_body)) },
-        confirmButton = { TextButton(onStop) { Text(stringResource(if (dry) R.string.stop_confirm_end_dry else R.string.stop_confirm_stop)) } },
-        dismissButton = { TextButton(onKeep) { Text(stringResource(R.string.stop_confirm_keep)) } },
+        title = { Text(stringResource(title)) },
+        // Same size whatever the words, so the button doesn't move from under a finger when the string ends.
+        text = { Text(stringResource(body), Modifier.fillMaxWidth(), minLines = 2) },
+        confirmButton = { TextButton(onStop) { Text(stringResource(stop)) } },
+        dismissButton = { TextButton(onKeep) { Text(stringResource(if (ended && !dry) R.string.stop_confirm_stay else R.string.stop_confirm_keep)) } },
         containerColor = Tc.Surface2,
     )
 }
