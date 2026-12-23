@@ -38,7 +38,10 @@ after the beep (human reaction floor).
 
 ## Detection
 - Sensitivity 1-10 maps to a threshold of -6 to -50 dBFS (`DetectionConfig.thresholdDbfs`).
-- Presets: Outdoor (5, echo 60 ms), Indoor (4, echo 90 ms), Dry fire (9, echo 40 ms, 1 kHz high-pass), Custom.
+- Presets: Outdoor (2, echo 60 ms), Indoor (2, echo 90 ms), Dry fire (9, echo 40 ms, 1 kHz high-pass), Custom.
+- Live voice filter (`DetectionConfig.voiceFilter`, off for dry fire): a voice is a train of pulses that each look like
+  an onset. 25 ms after an onset it counts only if it stands 6 dB above the 30 ms before it and has energy above 8 kHz,
+  or if it nearly overloads the mic (-3 dBFS), as a shot next to the phone does. Shot times are not affected.
 - Calibration: user fires 3 shots (or 3 clicks); sensitivity is set so the quietest is 6 dB over threshold.
 - Video (`VideoShotDetector`): phone audio runs through automatic gain control and a noise gate, so level says
   little. A shot is a jump of the energy above 2 kHz (2.5 ms hops, 512-point FFT) of at least 8 dB (Indoor 9 dB)

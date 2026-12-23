@@ -14,12 +14,15 @@ enum class DetectionPreset { OUTDOOR, INDOOR, DRY_FIRE, CUSTOM }
  * @param echoMs hold-off after a detected shot; impulses inside it are echoes and ignored.
  * @param riseDb how far a block must jump above the recent background to count as an onset.
  * @param highPassHz removes wind/handling rumble; dry fire uses a higher cutoff (clicks are bright).
+ * @param voiceFilter skip sounds shaped like a voice (throat clearing, coughs, talking), see [ShotDetector].
+ *   Off for dry fire: a trigger click is too quiet and short for the same limits.
  */
 data class DetectionConfig(
     val sensitivity: Int = 5,
     val echoMs: Int = 60,
     val riseDb: Double = 12.0,
     val highPassHz: Double = 150.0,
+    val voiceFilter: Boolean = true,
 ) {
     init {
         require(sensitivity in 1..10)
@@ -31,10 +34,20 @@ data class DetectionConfig(
 
     companion object {
         fun preset(p: DetectionPreset, current: DetectionConfig = DetectionConfig()): DetectionConfig = when (p) {
-            DetectionPreset.OUTDOOR -> DetectionConfig(sensitivity = 5, echoMs = 60)
-            DetectionPreset.INDOOR -> DetectionConfig(sensitivity = 4, echoMs = 90)
-            DetectionPreset.DRY_FIRE -> DetectionConfig(sensitivity = 9, echoMs = 40, riseDb = 10.0, highPassHz = 1_000.0)
+            DetectionPreset.OUTDOOR -> DetectionConfig(sensitivity = 2, echoMs = 60)
+            DetectionPreset.INDOOR -> DetectionConfig(sensitivity = 2, echoMs = 90)
+            DetectionPreset.DRY_FIRE -> DetectionConfig(sensitivity = 9, echoMs = 40, riseDb = 10.0, highPassHz = 1_000.0, voiceFilter = false)
             DetectionPreset.CUSTOM -> current
+        }
+
+        /**
+         * Sensitivity to use for a stored live setup. Outdoor was 5 and Indoor 4 until the defaults
+         * were lowered; every save writes the value, so an untouched old default
+         * ([savedWithNewDefaults] = false, never calibrated) moves to the new one.
+         */
+        fun liveSensitivityFromStored(p: DetectionPreset, stored: Int, calibrated: Boolean, savedWithNewDefaults: Boolean): Int {
+            val old = when (p) { DetectionPreset.OUTDOOR -> 5; DetectionPreset.INDOOR -> 4; else -> return stored }
+            return if (!savedWithNewDefaults && !calibrated && stored == old) preset(p).sensitivity else stored
         }
 
         /** Threshold sensitivity that puts the quietest calibration hit 6 dB above the threshold. */
@@ -56,6 +69,14 @@ data class Onset(val sample: Long, val peakDbfs: Double)
  * Streaming impulse (shot / trigger click) detector for mono float PCM in [-1, 1].
  * Feed consecutive chunks with [process]; sample indices are absolute (counted from the first
  * sample ever fed), so the caller maps them to time with its own clock.
+ *
+ * With [DetectionConfig.voiceFilter] each onset is judged [DECIDE_MS] later (its time stays exact).
+ * A voiced sound is a train of pulses 5-15 ms apart, and each one can jump over the 10 ms background,
+ * so one throat clear counted as several shots. An onset counts only when it
+ *  - stands [PROMINENCE_DB] above the loudest of the [BEFORE_MS] before it (a pulse train doesn't), and
+ *  - has energy above 8 kHz (a voice has little, a muzzle blast fills the spectrum),
+ * or when it is loud enough to nearly overload the microphone ([LOUD_DBFS]), as a shot next to the
+ * phone is: then nothing else is asked, so a muffled phone or a ringing bay can't cost a real shot.
  */
 class ShotDetector(private val sampleRate: Int, config: DetectionConfig) {
     var config: DetectionConfig = config
@@ -78,6 +99,17 @@ class ShotDetector(private val sampleRate: Int, config: DetectionConfig) {
     private var holdUntil = -1L
     private var ignoreUntil = -1L
 
+    /** The last blocks, indexed by block number modulo [KEEP]: what the voice filter looks back at. */
+    private val peaks = DoubleArray(KEEP)
+    private val candidate = LongArray(KEEP) { -1L }
+    private var blocks = 0L
+
+    /** Raw samples for the spectrum, indexed by absolute sample modulo its size. */
+    private val raw = FloatArray(blockSize * KEEP)
+    private val fftSize = Integer.highestOneBit(max(64, sampleRate / 40))
+    private val re = DoubleArray(fftSize)
+    private val im = DoubleArray(fftSize)
+
     /** Peak level (dBFS) of the most recent [process] call, for the input meter. */
     var lastPeakDbfs: Double = -180.0
         private set
@@ -97,6 +129,7 @@ class ShotDetector(private val sampleRate: Int, config: DetectionConfig) {
         history.fill(0.0); historyPos = 0; historyFill = 0
         hpPrevIn = 0.0; hpPrevOut = 0.0; blockFill = 0; blockStart = 0; position = 0
         holdUntil = -1; ignoreUntil = -1; lastPeakDbfs = -180.0
+        peaks.fill(0.0); candidate.fill(-1L); blocks = 0; raw.fill(0f)
     }
 
     fun process(samples: FloatArray, count: Int = samples.size): List<Onset> {
@@ -112,6 +145,7 @@ class ShotDetector(private val sampleRate: Int, config: DetectionConfig) {
             if (a > chunkPeak) chunkPeak = a
             if (blockFill == 0) blockStart = position
             block[blockFill++] = a
+            raw[(position % raw.size).toInt()] = samples[i]
             position++
             if (blockFill == blockSize) {
                 evaluateBlock(threshold, riseFactor)?.let(out::add)
@@ -140,15 +174,76 @@ class ShotDetector(private val sampleRate: Int, config: DetectionConfig) {
         historyPos = (historyPos + 1) % historyBlocks
         if (historyFill < historyBlocks) historyFill++
 
-        if (firstOver < 0) return null
-        val onset = blockStart + firstOver
+        val isCandidate = firstOver >= 0 && peak >= background * riseFactor
+        val onset = blockStart + max(0, firstOver)
+        val slot = (blocks % KEEP).toInt()
+        peaks[slot] = peak
+        candidate[slot] = if (isCandidate) onset else -1L
+        blocks++
+        if (config.voiceFilter) return judge(blocks - 1 - DECIDE_MS)
+        return if (isCandidate) accept(onset, dbfs(peak)) else null
+    }
+
+    private fun accept(onset: Long, peakDbfs: Double): Onset? {
         if (onset < ignoreUntil || onset < holdUntil) return null
-        if (peak < background * riseFactor) return null
         holdUntil = onset + config.echoMs.toLong() * sampleRate / 1000
-        return Onset(onset, dbfs(peak))
+        return Onset(onset, peakDbfs)
+    }
+
+    /** Decides on block [b], whose following [DECIDE_MS] are now known. */
+    private fun judge(b: Long): Onset? {
+        if (b < 0) return null
+        val onset = candidate[(b % KEEP).toInt()]
+        if (onset < 0 || onset < ignoreUntil || onset < holdUntil) return null
+        var peak = 0.0
+        for (k in b until b + PEAK_WITHIN_MS) peak = max(peak, peaks[(k % KEEP).toInt()])
+        val level = dbfs(peak)
+        if (level < LOUD_DBFS) {
+            var before = 0.0
+            for (k in max(0L, b - BEFORE_MS) until b) before = max(before, peaks[(k % KEEP).toInt()])
+            if (level - dbfs(before) < PROMINENCE_DB || highsDb(onset) < VOICE_HIGHS_DB) return null
+        }
+        return accept(onset, level)
+    }
+
+    /** Energy above 8 kHz against the rest in the 21 ms after [onset]; +infinity when the rate has no highs. */
+    private fun highsDb(onset: Long): Double {
+        if (sampleRate < 30_000) return Double.POSITIVE_INFINITY
+        for (i in 0 until fftSize) {
+            val w = 0.5 - 0.5 * kotlin.math.cos(2 * Math.PI * i / (fftSize - 1))
+            re[i] = raw[((onset + i) % raw.size).toInt()] * w
+            im[i] = 0.0
+        }
+        BeepDetector.fft(re, im)
+        var rest = 1e-15
+        var highs = 1e-15
+        for (k in 1 until fftSize / 2) {
+            val hz = k.toDouble() * sampleRate / fftSize
+            val e = re[k] * re[k] + im[k] * im[k]
+            if (hz in 300.0..8_000.0) rest += e else if (hz > 8_000.0 && hz < 15_000.0) highs += e
+        }
+        return 10 * log10(highs / rest)
+    }
+
+    /** Judges the onsets still waiting for their [DECIDE_MS] when a recording ends. */
+    fun flush(): List<Onset> {
+        if (!config.voiceFilter) return emptyList()
+        val pad = FloatArray(blockSize * (DECIDE_MS + 1))
+        return process(pad)
     }
 
     companion object {
+        /** Blocks (1 ms) after an onset before the voice filter decides. */
+        const val DECIDE_MS = 25
+        private const val PEAK_WITHIN_MS = 15
+        private const val BEFORE_MS = 30
+        private const val KEEP = 64
+
+        /** Limits of the voice filter, set on real shots, throat clearing, coughs and laughs. */
+        const val LOUD_DBFS = -3.0
+        const val PROMINENCE_DB = 6.0
+        const val VOICE_HIGHS_DB = -26.0
+
         /** Offline helper: detect over a whole buffer. */
         fun detectAll(samples: FloatArray, sampleRate: Int, config: DetectionConfig, fromSample: Long = 0): List<Onset> {
             val d = ShotDetector(sampleRate, config)
@@ -163,6 +258,7 @@ class ShotDetector(private val sampleRate: Int, config: DetectionConfig) {
                 res += d.process(buf, n)
                 i += n
             }
+            res += d.flush()
             return res
         }
 
