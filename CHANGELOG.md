@@ -14,6 +14,7 @@ All notable changes to Thunderclap are documented here.
 - The last 200 scored videos are kept (it was 20), and just looking at one no longer changes its date.
 - Video shot detection no longer counts someone talking right after the string (like the RO reading the time out loud) as shots, and finds the quiet second shot that phones turn down right after the first one.
 - All overlay text is about 22 % bigger (time, shot count, splits, par result, hit factor card); panels still never overlap or run off the frame at any size, layout or corner. On a big HUD in a landscape clip the hit factor card moves next to the timer, or takes the splits' place on the end card, instead of being dropped.
+- The start beep is 2,332 Hz by default (was 2,800 Hz). If you never changed the pitch, it switches by itself; the pitch slider has a stop at 2,332.
 
 ### Fixed
 - The start beep and Test beep were silent: Android held the sound back until three beeps had piled up, then played them together. Every beep now plays on its own, on time.

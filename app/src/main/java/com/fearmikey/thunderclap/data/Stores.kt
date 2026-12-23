@@ -42,7 +42,10 @@ class SettingsStore(context: Context) {
         return AppSettings(
             beep = BeepSettings(
                 volume = prefs.getFloat("beep_volume", d.beep.volume).coerceIn(0f, 1f),
-                pitchHz = prefs.getInt("beep_pitch", d.beep.pitchHz).coerceIn(800, 4_000),
+                pitchHz = BeepSettings.pitchFromStored(
+                    if (prefs.contains("beep_pitch")) prefs.getInt("beep_pitch", d.beep.pitchHz) else null,
+                    prefs.getBoolean("beep_pitch_default_2332", false),
+                ),
                 durationMs = prefs.getInt("beep_duration", d.beep.durationMs).coerceIn(50, 1_000),
             ),
             btDelayMs = prefs.getInt("bt_delay", d.btDelayMs).coerceIn(0, 1_000),
@@ -72,6 +75,7 @@ class SettingsStore(context: Context) {
     private fun save(s: AppSettings) = prefs.edit {
         putFloat("beep_volume", s.beep.volume)
         putInt("beep_pitch", s.beep.pitchHz)
+        putBoolean("beep_pitch_default_2332", true)
         putInt("beep_duration", s.beep.durationMs)
         putInt("bt_delay", s.btDelayMs)
         putString("fire_mode", s.fireMode.name)
