@@ -5,6 +5,8 @@ import com.fearmikey.thunderclap.core.DetectionPreset
 import com.fearmikey.thunderclap.core.DrillPresets
 import com.fearmikey.thunderclap.core.FireMode
 import com.fearmikey.thunderclap.core.ShotString
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * End-of-dry-session confirmation: [SAY] reminds you to say "dry fire is over" out loud, [TAP] makes
@@ -23,9 +25,27 @@ enum class DryOverConfirm {
 /** Start/par beep sound. */
 data class BeepSettings(
     val volume: Float = 0.85f,
-    val pitchHz: Int = 2_800,
+    val pitchHz: Int = DEFAULT_PITCH_HZ,
     val durationMs: Int = 300,
-)
+) {
+    companion object {
+        const val DEFAULT_PITCH_HZ = 2_332
+        private const val OLD_DEFAULT_PITCH_HZ = 2_800
+
+        /**
+         * Stored pitch. Every save writes the pitch, so a stored 2,800 Hz from before the default
+         * changed ([savedWithNewDefault] = false) is the old default, not a choice: it moves along.
+         */
+        fun pitchFromStored(stored: Int?, savedWithNewDefault: Boolean): Int = when {
+            stored == null || (stored == OLD_DEFAULT_PITCH_HZ && !savedWithNewDefault) -> DEFAULT_PITCH_HZ
+            else -> stored.coerceIn(800, 4_000)
+        }
+
+        /** Slider value: 50 Hz steps, plus a stop at the default so it can be picked again. */
+        fun snapPitch(hz: Double): Int =
+            if (abs(hz - DEFAULT_PITCH_HZ) <= 25) DEFAULT_PITCH_HZ else (hz / 50).roundToInt() * 50
+    }
+}
 
 /**
  * Everything kept in SharedPreferences. Detection has one preset + config per fire mode, so the

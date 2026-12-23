@@ -62,6 +62,7 @@ import com.fearmikey.thunderclap.ui.components.RowDivider
 import com.fearmikey.thunderclap.ui.components.SecondaryButton
 import com.fearmikey.thunderclap.ui.components.SectionLabel
 import com.fearmikey.thunderclap.ui.components.SegmentedRow
+import com.fearmikey.thunderclap.data.BeepSettings
 import com.fearmikey.thunderclap.data.DryOverConfirm
 import com.fearmikey.thunderclap.ui.components.SettingRow
 import com.fearmikey.thunderclap.ui.components.TcCard
@@ -117,7 +118,7 @@ fun SettingsScreen(vm: TimerViewModel, onBack: () -> Unit) {
                 val pitchFrac = (ln(s.beep.pitchHz / 800.0) / ln(5.0)).toFloat()
                 SliderBlock(
                     stringResource(R.string.pitch), stringResource(R.string.hz_value, Fmt.grouped(s.beep.pitchHz)),
-                    pitchFrac, { v -> vm.updateBeep { it.copy(pitchHz = (ToneSynth.pitchForSlider(v.toDouble()) / 50).roundToInt() * 50) } },
+                    pitchFrac, { v -> vm.updateBeep { it.copy(pitchHz = BeepSettings.snapPitch(ToneSynth.pitchForSlider(v.toDouble()))) } },
                     ticks = listOf(0f to stringResource(R.string.pitch_min), 1f to stringResource(R.string.pitch_max)),
                 )
                 RowDivider()

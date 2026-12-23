@@ -16,6 +16,7 @@ All notable changes to Thunderclap are documented here.
 - A session you ended stays ended after the app is closed; the next string used to be added to it. A break of more than 6 hours also starts a new session, so today's strings no longer land in last week's.
 
 ### Improved
+- The start beep is 2,332 Hz by default (was 2,800 Hz). If you never changed the pitch, it switches by itself; the pitch slider has a stop at 2,332.
 - All overlay text is about 22 % bigger (time, shot count, splits, par result, hit factor card); panels still never overlap or run off the frame at any size, layout or corner. On a big HUD in a landscape clip the hit factor card moves next to the timer, or takes the splits' place on the end card, instead of being dropped.
 
 ## [0.2.0] - 2026-12-20

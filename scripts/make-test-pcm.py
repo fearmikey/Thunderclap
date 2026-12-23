@@ -3,7 +3,7 @@
 
 Output: raw 48 kHz mono float32 little-endian, no header (what FileMicSource reads from
 files/mic.pcm). Content: a quiet noise floor, our start beep at --beep-ms (default 2.050 s,
-2800 Hz, 300 ms) and gunshot-like bursts with an echo at the given splits after the beep
+2332 Hz, 300 ms) and gunshot-like bursts with an echo at the given splits after the beep
 (the same shapes as `Synth` in app/src/test/.../CoreTest.kt).
 
 Use it with a drill whose start is Fixed 2.0 s: the mic file starts when Start is pressed, so the
@@ -27,7 +27,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("out")
     ap.add_argument("--beep-ms", type=int, default=2050)
-    ap.add_argument("--pitch", type=float, default=2800.0)
+    ap.add_argument("--pitch", type=float, default=2332.0)
     ap.add_argument("--beep-dur", type=int, default=300)
     ap.add_argument("--splits", default="0.98,0.22,0.19,0.21,0.18,0.20", help="seconds: draw, then shot-to-shot")
     ap.add_argument("--seconds", type=float, default=9.0)
