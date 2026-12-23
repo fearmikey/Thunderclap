@@ -38,6 +38,8 @@ class RealClipReport {
                 val s = m.toShotString()
                 out.append("  $preset: ${s.shotCount} shots, total ${s.totalMs?.let(TimeFormat::seconds)}\n")
                 out.append("    shots(media): ${m.shotsMs.joinToString(" ") { MediaTime.precise(it) }}\n")
+                val kept = m.shotsMs.mapNotNull { t -> all.minByOrNull { kotlin.math.abs(audio.msOf(it.sample) - t) } }
+                out.append("    highs vs the rest (voice under -28 dB): ${kept.mapNotNull { it.highsDb }.joinToString(" ") { "%.0f".format(it) }}\n")
                 out.append("    splits: ${s.splitsMs.joinToString(" ") { TimeFormat.seconds(it) }}\n")
             }
         }
