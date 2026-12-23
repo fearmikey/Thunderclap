@@ -46,6 +46,18 @@ after the beep (human reaction floor).
   than 12 dB below the loudest are dropped (other bays, talking). Nothing counts in the first 150 ms after the
   beep (its echo). String end: a gap over 4 s always ends it; a gap over 1 s (movement, reload) only continues
   when the next shot is within 4 dB of the string's median peak. Every marker stays editable.
+- Speech in video audio: the RO reading the time out loud right after the string is as loud and as sudden as the
+  shots after the phone's processing, but a gunshot fills the whole spectrum and a voice doesn't. A burst is skipped
+  when its energy at 8-15 kHz is 28 dB under the rest (vowels) or its energy at 0.3-2 kHz is 16 dB under the rest
+  ("s", "f"). On real clips the shots stay at -19 / -11 dB or above and the spoken bursts at -39 / -21 dB or below. The
+  vowel limit also has to be 16 dB under the clip's third brightest loud burst, so a muffled recording keeps its
+  shots, and the check is off when the sample rate has no room for 15 kHz.
+- Quiet second shot: after a silence the phone's gain is wide open, the first shot slams it down and the next one, about
+  0.2 s later, comes through 14-17 dB lower, under the 12 dB loudness limit. Between the first shot of an array and
+  the next one found (600 ms at most), a burst within 300 ms that jumps by 25 dB or more, is at most 20 dB under the
+  loudest shot and isn't a voice counts as a shot. It only fills in between two shots, so the first shot and the total
+  never change. An echo as sharp as that would be added too (none in the clips so far); it gets the "much quieter"
+  hint.
 
 ## Guided live/dry flow
 Approved by the owner (Dec 19, 2026), mockups `docs/design/guided/` (Guided.html, g1-g7).

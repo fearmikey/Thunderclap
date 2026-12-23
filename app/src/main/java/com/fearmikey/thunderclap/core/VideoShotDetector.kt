@@ -17,6 +17,15 @@ import kotlin.math.roundToInt
  *   (talking, footsteps, handling the phone, the next bay) ends the string.
  * @param clusterMs see [pauseMs].
  * @param endGapMs the string always ends at a silence longer than this (0 = never).
+ * @param voiceHighDb a burst whose energy above 8 kHz is this far below the rest of it is a voice (vowels
+ *   have almost nothing up there); [voiceSpreadDb] lowers the limit on recordings without highs.
+ * @param voiceSpreadDb never call a burst a voice unless it has this much less above 8 kHz than the
+ *   clip's brightest bursts (the third brightest), so a muffled recording doesn't lose its shots.
+ * @param hissLowDb a burst whose energy below 2 kHz is this far below the rest of it is an "s" or "f".
+ * @param quietRiseDb see [VideoShotDetector.withQuietSecondShots]: smallest jump of a quiet second shot.
+ * @param quietBelowDb a quiet second shot may be this far below the loudest shot.
+ * @param quietAfterMs a quiet second shot comes within this time after the first shot of an array.
+ * @param quietNextMs and the next shot at normal level comes within this time after that first shot.
  */
 data class VideoDetectionConfig(
     val riseDb: Double = 8.0,
@@ -28,6 +37,13 @@ data class VideoDetectionConfig(
     val pauseBelowDb: Double = 4.0,
     val clusterMs: Int = 700,
     val endGapMs: Int = 4_000,
+    val voiceHighDb: Double = -28.0,
+    val voiceSpreadDb: Double = 16.0,
+    val hissLowDb: Double = -16.0,
+    val quietRiseDb: Double = 25.0,
+    val quietBelowDb: Double = 20.0,
+    val quietAfterMs: Int = 300,
+    val quietNextMs: Int = 600,
 ) {
     companion object {
         /** Indoor bays ring longer: a bigger jump and a longer echo hold-off. */
@@ -47,6 +63,10 @@ data class VideoDetectionConfig(
  * Steps: high-band log energy in 2.5 ms hops (512-point Hann FFT), jump over the minimum of the
  * previous [VideoDetectionConfig.riseWindowMs], onset = first frame above half of that jump,
  * echo hold-off, then a loudness filter on each burst's peak.
+ *
+ * Speech right after the string ("one forty-nine") is as loud and as sudden as the shots in phone
+ * audio, but a gunshot fills the whole spectrum and a voice doesn't: vowels have almost nothing above
+ * 8 kHz, "s" and "f" almost nothing below 2 kHz. Bursts with such a hole are skipped.
  */
 object VideoShotDetector {
     const val BAND_LOW_HZ = 2_000.0
@@ -54,10 +74,26 @@ object VideoShotDetector {
     private const val LOOK_MS = 40
     private const val PEAK_MS = 60
 
-    /** One detected shot: absolute sample index of the onset, jump size and burst peak (dB). */
-    data class Shot(val sample: Long, val riseDb: Double, val peakDb: Double)
+    /** Bands of the voice check: lows, mids and highs of a burst, from its start to [BURST_TAIL_MS] after its top. */
+    private const val LOWS_FROM_HZ = 300.0
+    private const val HIGHS_FROM_HZ = 8_000.0
+    private const val HIGHS_TO_HZ = 15_000.0
+    private const val BURST_TAIL_MS = 20
 
-    class Envelope(val energyDb: DoubleArray, val hopSamples: Int, val winSamples: Int) {
+    /** Bursts that must be brighter than [VideoDetectionConfig.voiceSpreadDb] above a voice. */
+    private const val BRIGHT_BURSTS = 3
+
+    /**
+     * One detected shot: absolute sample index of the onset, jump size and burst peak (dB), and its
+     * energy above 8 kHz against the rest (dB, null when unknown).
+     */
+    data class Shot(val sample: Long, val riseDb: Double, val peakDb: Double, val highsDb: Double? = null)
+
+    /** Energy per frame in three bands (0.3-2, 2-8 and 8-15 kHz), linear, for the voice check. */
+    class Bands(val lows: FloatArray, val mids: FloatArray, val highs: FloatArray)
+
+    /** @param bands null when the sample rate has no room for the highs: the voice check is off then. */
+    class Envelope(val energyDb: DoubleArray, val hopSamples: Int, val winSamples: Int, val bands: Bands? = null) {
         /** Sample index at the center of frame [i]. */
         fun sampleOf(i: Int): Long = i.toLong() * hopSamples + winSamples / 2
     }
@@ -71,6 +107,10 @@ object VideoShotDetector {
         val re = DoubleArray(win)
         val im = DoubleArray(win)
         val out = DoubleArray(frames)
+        val bands = if (sampleRate / 2 < HIGHS_TO_HZ) null else Bands(FloatArray(frames), FloatArray(frames), FloatArray(frames))
+        val bLow = max(1, (LOWS_FROM_HZ * win / sampleRate).toInt())
+        val bHigh = (HIGHS_FROM_HZ * win / sampleRate).toInt()
+        val bEnd = minOf(win / 2, (HIGHS_TO_HZ * win / sampleRate).toInt())
         for (f in 0 until frames) {
             val p = f * hop
             for (i in 0 until win) { re[i] = samples[p + i] * w[i]; im[i] = 0.0 }
@@ -78,9 +118,36 @@ object VideoShotDetector {
             var e = 0.0
             for (k in lo until win / 2) e += re[k] * re[k] + im[k] * im[k]
             out[f] = 10 * log10(e + 1e-12)
+            if (bands != null) {
+                fun sum(from: Int, to: Int): Float {
+                    var s = 0.0
+                    for (k in from until to) s += re[k] * re[k] + im[k] * im[k]
+                    return s.toFloat()
+                }
+                bands.lows[f] = sum(bLow, lo)
+                bands.mids[f] = sum(lo, bHigh)
+                bands.highs[f] = sum(bHigh, bEnd)
+            }
         }
-        return Envelope(out, hop, win)
+        return Envelope(out, hop, win, bands)
     }
+
+    /** What a burst's spectrum looks like: highs against the rest and lows against the rest, in dB. */
+    private class Tilt(val highsDb: Double, val lowsDb: Double)
+
+    private fun tilt(env: Envelope, from: Int, top: Int, tail: Int): Tilt? {
+        val b = env.bands ?: return null
+        var l = 1e-12; var m = 1e-12; var h = 1e-12
+        for (j in from until minOf(env.energyDb.size, top + tail + 1)) { l += b.lows[j]; m += b.mids[j]; h += b.highs[j] }
+        return Tilt(10 * log10(h / (l + m)), 10 * log10(l / (m + h)))
+    }
+
+    /** Limit under which a burst's highs mean a voice; null when too few bursts are known to compare with. */
+    private fun voiceLimit(highsDb: List<Double>, config: VideoDetectionConfig): Double? =
+        highsDb.sortedDescending().getOrNull(BRIGHT_BURSTS - 1)?.let { minOf(config.voiceHighDb, it - config.voiceSpreadDb) }
+
+    private fun isVoice(t: Tilt?, limit: Double?, config: VideoDetectionConfig): Boolean =
+        t != null && limit != null && (t.highsDb < limit || t.lowsDb < config.hissLowDb)
 
     /** Shots at or after [fromSample] and before [toSample]. */
     fun detect(
@@ -105,12 +172,17 @@ object VideoShotDetector {
             for (j in max(0, i - k) until i) if (e[j] < m) m = e[j]
             prevMin[i] = if (i == 0) e[0] else m
         }
-        // Pass 1 finds the loudest burst; pass 2 skips bursts too far below it WITHOUT starting the
-        // echo hold-off, so a quiet sound just before a shot (a footstep, the gate opening) can't
-        // swallow the shot that follows it.
-        val loudest = scan(samples, env, config, fromSample, toSample, prevMin, k, look, peakN, gap, minPeakDb = null)
-            .maxOfOrNull { it.peakDb } ?: return emptyList()
-        return scan(samples, env, config, fromSample, toSample, prevMin, k, look, peakN, gap, minPeakDb = loudest - config.belowLoudestDb)
+        fun scan(minPeakDb: Double?, voice: Double?) =
+            scan(samples, env, config, fromSample, toSample, prevMin, k, look, peakN, gap, minPeakDb, voice, (BURST_TAIL_MS / hopMs).roundToInt())
+        // Pass 1 finds how bright the clip's loud bursts are (for the voice check) and pass 2 the loudest
+        // burst that isn't a voice. Pass 3 skips bursts too far below it WITHOUT starting the echo
+        // hold-off, so a quiet sound just before a shot (a footstep, the gate opening) can't swallow the
+        // shot that follows it.
+        val all = scan(null, null)
+        val top = all.maxOfOrNull { it.peakDb } ?: return emptyList()
+        val voice = voiceLimit(all.filter { it.peakDb >= top - config.belowLoudestDb }.mapNotNull { it.highsDb }, config)
+        val loudest = (if (voice == null) all else scan(null, voice)).maxOfOrNull { it.peakDb } ?: return emptyList()
+        return scan(loudest - config.belowLoudestDb, voice)
     }
 
     private fun scan(
@@ -125,6 +197,8 @@ object VideoShotDetector {
         peakN: Int,
         gap: Int,
         minPeakDb: Double?,
+        voiceLimit: Double?,
+        tail: Int,
     ): List<Shot> {
         val e = env.energyDb
         val n = e.size
@@ -141,17 +215,76 @@ object VideoShotDetector {
                 // Skip on the onset's own top (within LOOK_MS), not the 60 ms peak window, which can reach
                 // into the next shot and give a quiet footstep that shot's level.
                 if (minPeakDb != null && e[top] < minPeakDb) { i++; continue }
+                val tilt = tilt(env, i, top, tail)
+                if (isVoice(tilt, voiceLimit, config)) { i++; continue }
                 val base = prevMin[i]
                 val half = base + (e[top] - base) / 2
                 var on = i
                 while (on < top && e[on] < half) on++
-                cand += Shot(refineOnset(samples, env.sampleOf(on) - env.winSamples / 2, env.sampleOf(top) + env.winSamples / 2), e[top] - base, pk)
+                cand += Shot(refineOnset(samples, env.sampleOf(on) - env.winSamples / 2, env.sampleOf(top) + env.winSamples / 2), e[top] - base, pk, tilt?.highsDb)
                 i = max(top, on + gap)
             } else {
                 i++
             }
         }
         return cand
+    }
+
+    /**
+     * [shots] plus the quiet second shots of arrays. After a silence the phone's automatic gain is wide
+     * open; the first shot slams it down and the shot right after it comes through 14-17 dB quieter,
+     * under the loudness limit. So between the first shot of an array and the next one found
+     * ([VideoDetectionConfig.quietNextMs] at most), the sharpest jump within
+     * [VideoDetectionConfig.quietAfterMs] is a shot too when it jumps by
+     * [VideoDetectionConfig.quietRiseDb] and isn't a voice. Only ever fills in between two shots, so
+     * the string's first shot and total time never change.
+     */
+    fun withQuietSecondShots(
+        shots: List<Shot>,
+        samples: FloatArray,
+        sampleRate: Int,
+        config: VideoDetectionConfig = VideoDetectionConfig(),
+        env: Envelope = envelope(samples, sampleRate),
+    ): List<Shot> {
+        if (shots.size < 3) return shots
+        val e = env.energyDb
+        val hopMs = env.hopSamples * 1000.0 / sampleRate
+        val k = max(1, (config.riseWindowMs / hopMs).roundToInt())
+        val look = max(1, (LOOK_MS / hopMs).roundToInt())
+        val tail = (BURST_TAIL_MS / hopMs).roundToInt()
+        fun samplesOf(ms: Int) = ms.toLong() * sampleRate / 1000
+        val gap = samplesOf(config.minGapMs)
+        val floor = shots.maxOf { it.peakDb } - config.quietBelowDb
+        val voice = voiceLimit(shots.mapNotNull { it.highsDb }, config)
+        val out = ArrayList(shots)
+        for (j in 0 until shots.size - 1) {
+            val first = shots[j].sample
+            val next = shots[j + 1].sample
+            if (j > 0 && first - shots[j - 1].sample <= samplesOf(config.pauseMs)) continue
+            if (next - first < 2 * gap || next - first > samplesOf(config.quietNextMs)) continue
+            val lo = first + gap
+            val hi = minOf(next - gap, first + samplesOf(config.quietAfterMs))
+            // Frames that end before the next shot starts, so its own jump is never the one found.
+            val end = minOf(e.size, ((next - env.winSamples) / env.hopSamples).toInt())
+            var best: Shot? = null
+            for (i in max(1, ((lo - env.winSamples / 2) / env.hopSamples).toInt()) until end) {
+                if (env.sampleOf(i) > hi) break
+                var base = Double.MAX_VALUE
+                for (q in max(0, i - k) until i) if (e[q] < base) base = e[q]
+                var top = i
+                for (q in i until minOf(end, i + look)) if (e[q] > e[top]) top = q
+                val rise = e[top] - base
+                if (e[i] - base < config.riseDb || rise < config.quietRiseDb || rise <= (best?.riseDb ?: 0.0) || e[top] < floor) continue
+                val t = tilt(env, i, top, tail)
+                if (isVoice(t, voice, config)) continue
+                var on = i
+                while (on < top && e[on] < base + rise / 2) on++
+                val at = refineOnset(samples, env.sampleOf(on) - env.winSamples / 2, env.sampleOf(top) + env.winSamples / 2)
+                if (at in lo..hi) best = Shot(at, rise, e[top], t?.highsDb)
+            }
+            best?.let(out::add)
+        }
+        return out.sortedBy { it.sample }
     }
 
     /**
