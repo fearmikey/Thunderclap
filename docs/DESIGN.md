@@ -29,6 +29,10 @@ frequency hint, searched in the window around the scheduled beep), so output lat
 delay and scheduling jitter cancel out. If the mic can't hear the beep (Bluetooth earpiece, muted
 phone), fall back to `AudioTrack.getTimestamp` vs `AudioRecord.getTimestamp`, minus the
 user's Bluetooth delay compensation. Par beeps are scheduled from the same reference.
+The output track is a stream that stays open for the whole run, and Android keeps such a track silent after `play()`
+until its start threshold is buffered (default: the whole buffer, more than two beeps here). `BeepPlayer` sets the
+threshold to 1 frame (API 31+) or shrinks the buffer to one beep (older), so each beep starts when it is written.
+Check with `dumpsys media.audio_flinger`: the track's Server count must grow by one beep length per beep.
 The detector ignores the beep window itself (`ignoreUntil`) and anything earlier than 80 ms
 after the beep (human reaction floor).
 
@@ -88,11 +92,18 @@ Approved by the owner (Dec 19, 2026), mockups `docs/design/guided/` (Guided.html
   session) and, when the latest string beats every earlier string of the session and the drill's par, "Best of today"
   with a par suggestion rounded down to 0.05 s (`ParSuggest`; Set changes the drill's last par).
 - **Leaving**: back (system or the top bar arrow) from the timer returns Home (asking first while a string runs:
-  live "Stop this string?" stops and keeps the string; dry fire "End dry fire?" ends the session; the dialog closes
-  by itself when the string ends behind it).
-  Live fire keeps the session, so Quick start continues it; End session starts a new one. Ending or leaving a dry
+  live "Stop this string?" stops and keeps the string; dry fire "End dry fire?" ends the session). When the live string
+  ends by itself behind the dialog, the dialog stays and turns into "String finished" with Leave / Stay (`BackDialog`):
+  closing it lost a tap on Stop that was already on its way.
+  Live fire keeps the session, so Quick start continues it, unless the last string is more than 6 hours old
+  (`SessionRules`); End session starts a new one, also after the app was closed. Ending or leaving a dry
   session shows the "dry fire is over" confirmation per the setting: Say it ("Say it out loud before you reload.",
   OK), Tap it (a "Dry fire is over" button; Back and tapping outside don't dismiss it), or Off.
+- **Session summary** (`SessionSummary`, `SummaryScreen`): after End session (live) or after the dry-fire-over
+  confirmation (dry): strings/reps, best with its number, average, first-shot average and best split (only when a string
+  had more than one shot), par (when all strings ran with the same one) and how many were under it. Done goes home, Open
+  in History opens the session's review. Skipped when nothing was recorded. `EndFlow` waits until the interrupted rep has
+  been saved. Leaving live fire with Back doesn't end the session, so it shows no summary.
 - **Timer screen**: portrait only (big digits and splits need the height, and a phone on
   a belt shouldn't relayout mid-string). Between strings the top bar has back, the drill pill (tap = change drill)
   and History, and a Par chip opens the quick par editor.
@@ -100,6 +111,9 @@ Approved by the owner (Dec 19, 2026), mockups `docs/design/guided/` (Guided.html
   shots?" card with Adjust sensitivity (opens Beep & detection) replaces the stop text; the string ends by itself at
   15 s (or 3 s after the last par beep if later), never auto-repeats, and is saved as a no-shot string with the same
   card on the result. Dry auto reps pause instead of cycling.
+- **Microphone trouble**: a read error ends the string like STOP (shots kept, `micLost` notice). When Android feeds the
+  app silence (`isClientSilenced`: a call, another app, the privacy switch), a notice says so in place of the
+  sensitivity hint.
 - **Saved strings**: every string that reached the start beep is saved, including live STOP with no shots and a
   live string stopped by leaving the app, so History matches what happened. Only a dry rep interrupted before any
   click by Pause, End or Next rep is dropped, and it gives its rep number back.

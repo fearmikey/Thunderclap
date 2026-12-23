@@ -91,7 +91,7 @@ data class StringRecord(
     val string: ShotString get() = ShotString(shotsMs.sorted(), parTimesMs)
 }
 
-/** A run of strings of one drill, from the first Start until Reset/End or a drill change. */
+/** A run of strings of one drill, from the first Start until Reset/End, a drill change or a long break ([SessionRules]). */
 data class Session(
     val id: String,
     val drillId: String,

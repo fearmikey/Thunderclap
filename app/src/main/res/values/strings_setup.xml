@@ -161,6 +161,10 @@
     <string name="stop_confirm_title">Stop this string?</string>
     <string name="stop_confirm_body">The string so far is kept in History. Your session carries on next time.</string>
     <string name="stop_confirm_stop">Stop</string>
+    <string name="stop_confirm_title_ended">String finished</string>
+    <string name="stop_confirm_body_ended">It ended by itself and is kept in History. Leave the timer?</string>
+    <string name="stop_confirm_leave">Leave</string>
+    <string name="stop_confirm_stay">Stay</string>
     <string name="stop_confirm_title_dry">End dry fire?</string>
     <string name="stop_confirm_body_dry">Leaving ends this dry-fire session. The rep in progress stops; finished reps are kept in History.</string>
     <string name="stop_confirm_end_dry">End session</string>
@@ -170,6 +174,22 @@
     <string name="dry_over_body_tap">Confirm that dry fire is over before you reload.</string>
     <string name="dry_over_ok">OK</string>
     <string name="dry_over_confirm">Dry fire is over</string>
+
+    <!-- Session summary (after End session) -->
+    <string name="summary_title">Session summary</string>
+    <string name="summary_best">BEST</string>
+    <string name="summary_best_string">BEST · STRING %1$d</string>
+    <string name="summary_best_rep">BEST · REP %1$d</string>
+    <string name="summary_avg">AVERAGE</string>
+    <string name="summary_first_avg">FIRST SHOT AVG</string>
+    <string name="summary_best_split">BEST SPLIT</string>
+    <string name="summary_par">PAR</string>
+    <string name="summary_under_par">UNDER PAR</string>
+    <string name="summary_under_par_value">%1$d of %2$d</string>
+    <string name="summary_untimed">Best and average only count the ones with a time (%1$d of %2$d).</string>
+    <string name="summary_no_times">No times recorded.</string>
+    <string name="summary_open">Open in History</string>
+    <string name="summary_done">DONE</string>
 
     <!-- Settings: Dry fire + setup -->
     <string name="section_dry_fire">DRY FIRE</string>

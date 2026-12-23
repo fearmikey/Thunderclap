@@ -7,12 +7,18 @@ All notable changes to Thunderclap are documented here.
 ### Added
 - Hit factor gauge on the video overlay: a speedometer of your running hit factor through the stage (points so far / time since the beep), so you can see where long transitions, reloads and movement cost you points per second. Switch it on under Overlay > Hit factor gauge once your hits are entered; it shows in the preview, full screen and the export, colors green above your final hit factor, amber just under it and red well below, marks the final value on the dial, and is saved with the clip.
 - Scored videos: a list of every video you scored, with a thumbnail, time, shots, hit factor and date. Open it from History, or from the video screen's intro and menu. Tap one to pick up where you left off, or delete it (with Undo; the video itself is never touched). If a video was deleted or can't be opened any more, its numbers stay in the list, and picking the same file again brings your work back.
+- Session summary: ending a session shows how it went (strings or reps, best, average, first-shot average, best split, par and how many were under it) with Done and Open in History. In dry fire the "dry fire is over" confirmation still comes first. Nothing recorded, no summary.
+- A notice on the timer when a call, another app or Android's microphone switch has taken the microphone, instead of advice to raise the sensitivity.
 
 ### Improved
 - The last 200 scored videos are kept (it was 20), and just looking at one no longer changes its date.
 - All overlay text is about 22 % bigger (time, shot count, splits, par result, hit factor card); panels still never overlap or run off the frame at any size, layout or corner. On a big HUD in a landscape clip the hit factor card moves next to the timer, or takes the splits' place on the end card, instead of being dropped.
 
 ### Fixed
+- The start beep and Test beep were silent: Android held the sound back until three beeps had piled up, then played them together. Every beep now plays on its own, on time.
+- Back, then Stop, sometimes stayed on the timer: when the string ended by itself just before the tap, the question closed and the tap was lost. The question now stays, says the string is finished and still takes you home.
+- If the microphone dies during a string, the string ends and keeps its shots, with a note. The timer used to freeze on the running screen, STOP did nothing and the string was lost.
+- A session you ended stays ended after the app is closed; the next string used to be added to it. A break of more than 6 hours also starts a new session, so today's strings no longer land in last week's.
 - Landscape videos: the player's controls no longer sit on the overlay. On the analysis screen they are under the video, and in full screen they take one row, so the hit factor gauge and the panels stay readable. With the phone held sideways the preview fits the screen instead of being cut off at the bottom.
 - "Trim to the run" stays off once you switch it off (it came back on when you left the video screen).
 - A video with hits but no start beep gets its hits back when you open it again.
