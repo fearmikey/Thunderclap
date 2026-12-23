@@ -4,6 +4,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTimestamp
 import android.media.AudioTrack
+import android.os.Build
 import android.util.Log
 import com.fearmikey.thunderclap.core.ToneSynth
 import com.fearmikey.thunderclap.data.BeepSettings
@@ -46,6 +47,10 @@ class BeepPlayer(beep: BeepSettings) {
             return false
         }
         if (t.state != AudioTrack.STATE_INITIALIZED) { t.release(); return false }
+        // A streaming track stays silent after play() until its start threshold is buffered, by default the
+        // whole buffer. That is more than two beeps, so the start beep was queued but never heard.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) t.setStartThresholdInFrames(1)
+        else t.setBufferSizeInFrames(pcm.size) // one beep fills it, which starts it
         t.play()
         track = t
         framesWritten = 0

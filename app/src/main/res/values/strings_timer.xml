@@ -61,6 +61,8 @@
     <string name="stops_after_silence">Stops %1$d s after your last shot</string>
     <string name="stops_after_par">Stops after the last par beep</string>
     <string name="mic_failed">The microphone could not be opened</string>
+    <string name="mic_lost">The microphone stopped working, so the timer stopped too. What was timed so far is kept in History.</string>
+    <string name="mic_silenced">Thunderclap can\'t hear anything: a call, another app or Android\'s microphone switch has the mic.</string>
 
     <!-- Nothing heard -->
     <string name="hint_title">Not hearing your shots?</string>

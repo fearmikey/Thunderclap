@@ -14,6 +14,7 @@ import java.nio.ByteOrder
  * file it delivers silence. Enable it with
  * `adb shell am start -n com.fearmikey.thunderclap/.MainActivity --ez debug_file_mic true`
  * (`false` switches back to the microphone). Generator: `scripts/make-test-pcm.py`.
+ * An optional `files/mic.fail` with a time in ms makes the input fail there, like a microphone that dies.
  */
 class FileMicSource(context: Context) : MicSource {
     override val sampleRate = 48_000
@@ -22,6 +23,7 @@ class FileMicSource(context: Context) : MicSource {
     private var pos = 0L
     private var startNanos = 0L
     private var bytes = ByteArray(0)
+    private var failAtMs: Long? = null
 
     override fun start(): Boolean {
         if (!file.exists()) {
@@ -30,6 +32,7 @@ class FileMicSource(context: Context) : MicSource {
         }
         raf = RandomAccessFile(file, "r")
         pos = 0
+        failAtMs = runCatching { File(file.parentFile, "mic.fail").readText().trim().toLong() }.getOrNull()
         startNanos = System.nanoTime()
         Log.i(TAG, "streaming ${file.path} (${file.length() / 4} samples)")
         return true
@@ -37,6 +40,7 @@ class FileMicSource(context: Context) : MicSource {
 
     override fun read(buf: FloatArray): Int {
         val r = raf ?: return -1
+        failAtMs?.let { if (pos * 1_000 / sampleRate >= it) return -1 }
         // Pace like a real input: block until this chunk "has been captured".
         val due = startNanos + (pos + buf.size) * 1_000_000_000L / sampleRate
         val wait = due - System.nanoTime()
@@ -48,6 +52,8 @@ class FileMicSource(context: Context) : MicSource {
         pos += buf.size
         return buf.size
     }
+
+    override fun silenced() = false
 
     override fun timestamp(): FrameTime = FrameTime(pos, startNanos + pos * 1_000_000_000L / sampleRate)
 

@@ -21,6 +21,7 @@ import com.fearmikey.thunderclap.core.TimerMachine
 import com.fearmikey.thunderclap.core.TimerState
 import com.fearmikey.thunderclap.core.ToneCheck
 import com.fearmikey.thunderclap.data.BeepSettings
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.concurrent.thread
 
@@ -54,6 +56,10 @@ data class EngineSnapshot(
     val bars: List<MeterBar> = emptyList(),
     val listening: Boolean = false,
     val micFailed: Boolean = false,
+    /** The microphone died while a string ran: the string ended there, keeping what was timed. */
+    val micLost: Boolean = false,
+    /** Android fed this string silence (a call, another app or the mic privacy switch has the microphone). */
+    val micSilenced: Boolean = false,
     val beepSource: BeepSource = BeepSource.NONE,
     /** Delay (ms) of the string in progress, known once the start beep is scheduled. */
     val delayMs: Long = 0,
@@ -120,6 +126,9 @@ class TimerEngine(private val micFactory: () -> MicSource) {
     fun stop(keepEmpty: Boolean = true) { cmds += Cmd.Stop(keepEmpty) }
     fun nextRep() { cmds += Cmd.NextRep }
 
+    /** Waits until a stopped run has ended and handed over its last string. */
+    suspend fun awaitStopped() = withContext(Dispatchers.IO) { worker?.join(STOP_WAIT_MS) }
+
     /** Clears the shown string (Reset). Ignored while a run is active. */
     fun clear(lastStringNumber: Int) {
         if (isRunning) return
@@ -161,6 +170,9 @@ class TimerEngine(private val micFactory: () -> MicSource) {
         private var latencyMs = 0L
         private val pending = ArrayList<Long>()
         private var lastPublish = 0L
+        private var micLost = false
+        private var micSilenced = false
+        private var lastSilencedCheck = 0L
         /** Set while a user Stop is dispatched: whether a string without shots is kept. */
         private var stopKeepsEmpty: Boolean? = null
 
@@ -188,7 +200,13 @@ class TimerEngine(private val micFactory: () -> MicSource) {
                 while (true) {
                     if (mic != null) {
                         val n = mic.read(buf)
-                        if (n < 0) { Log.w(TAG, "mic read failed: $n"); break }
+                        if (n < 0) {
+                            // Ending the loop alone left the screen "running" forever and lost the string.
+                            Log.w(TAG, "mic read failed: $n")
+                            micLost = true
+                            handle(Cmd.Stop(keepEmpty = true))
+                            break
+                        }
                         lastReadNanos = System.nanoTime()
                         if (n > 0) {
                             ring.write(buf, n)
@@ -198,6 +216,7 @@ class TimerEngine(private val micFactory: () -> MicSource) {
                             onsets.forEach { onOnset(it.sample) }
                             checkDeferred()
                         }
+                        checkSilenced(mic)
                     } else {
                         Thread.sleep(5)
                     }
@@ -217,6 +236,13 @@ class TimerEngine(private val micFactory: () -> MicSource) {
                 player.close()
                 publish(force = true, listening = false)
             }
+        }
+
+        /** Latched per string, so the result can say why nothing was heard. */
+        private fun checkSilenced(mic: MicSource) {
+            if (micSilenced || lastReadNanos - lastSilencedCheck < 500_000_000L) return
+            lastSilencedCheck = lastReadNanos
+            if (mic.silenced()) { micSilenced = true; Log.w(TAG, "mic silenced by the system") }
         }
 
         private fun handle(c: Cmd) {
@@ -338,6 +364,7 @@ class TimerEngine(private val micFactory: () -> MicSource) {
                     delayMs = fx.atMs - nowMs()
                     beepStartFrame = -1; playCallNanos = 0; fallbackSample = null; alignDeadline = null
                     resolved = false; pending.clear(); deferred.clear(); beepSource = BeepSource.NONE
+                    micSilenced = false
                     mute.prune(samplePos); parWindows.prune(samplePos)
                 }
                 is TimerEffect.PlayParBeep -> {
@@ -373,11 +400,16 @@ class TimerEngine(private val micFactory: () -> MicSource) {
                 bars = meter.snapshot(),
                 listening = listening && mic != null,
                 micFailed = false,
+                micLost = micLost,
+                micSilenced = micSilenced,
                 beepSource = beepSource,
                 delayMs = delayMs,
             )
         }
     }
 
-    companion object { const val TAG = "ThunderclapEngine" }
+    companion object {
+        const val TAG = "ThunderclapEngine"
+        private const val STOP_WAIT_MS = 3_000L
+    }
 }
