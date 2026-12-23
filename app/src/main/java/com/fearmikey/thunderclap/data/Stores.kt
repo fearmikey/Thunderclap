@@ -33,6 +33,7 @@ class SettingsStore(context: Context) {
                 echoMs = prefs.getInt("${prefix}_echo", def.echoMs).coerceIn(0, 1_000),
                 riseDb = prefs.getFloat("${prefix}_rise", def.riseDb.toFloat()).toDouble(),
                 highPassHz = prefs.getFloat("${prefix}_hp", def.highPassHz.toFloat()).toDouble(),
+                voiceFilter = prefs.getBoolean("${prefix}_voice_filter", def.voiceFilter),
             )
         }.getOrDefault(def)
         fun preset(key: String, def: DetectionPreset) =
@@ -51,7 +52,15 @@ class SettingsStore(context: Context) {
             btDelayMs = prefs.getInt("bt_delay", d.btDelayMs).coerceIn(0, 1_000),
             fireMode = fireMode,
             livePreset = preset("live_preset", d.livePreset),
-            liveDetection = det("live", d.liveDetection),
+            liveDetection = det("live", d.liveDetection).let {
+                it.copy(
+                    sensitivity = DetectionConfig.liveSensitivityFromStored(
+                        preset("live_preset", d.livePreset), it.sensitivity,
+                        calibrated = prefs.getBoolean("live_calibrated", false),
+                        savedWithNewDefaults = prefs.contains("live_voice_filter"),
+                    ),
+                )
+            },
             dryPreset = preset("dry_preset", d.dryPreset),
             dryDetection = det("dry", d.dryDetection),
             lastDrillId = lastDrill,
@@ -86,6 +95,7 @@ class SettingsStore(context: Context) {
             putInt("${p}_echo", c.echoMs)
             putFloat("${p}_rise", c.riseDb.toFloat())
             putFloat("${p}_hp", c.highPassHz.toFloat())
+            putBoolean("${p}_voice_filter", c.voiceFilter)
         }
         putString("last_drill", s.lastDrillId)
         putBoolean("debug_file_mic", s.debugFileMic)

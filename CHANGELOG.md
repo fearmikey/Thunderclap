@@ -10,6 +10,7 @@ All notable changes to Thunderclap are documented here.
 - A notice on the timer when a call, another app or Android's microphone switch has taken the microphone, instead of advice to raise the sensitivity.
 
 ### Fixed
+- Live fire counted a throat clear, a cough or talking near the phone as several shots. The timer now tells a voice from a shot, and the default sensitivity is lower (2 for Outdoor and Indoor; they were 5 and 4). Defaults you never changed switch by themselves; your own and calibrated settings stay.
 - The start beep and Test beep were silent: Android held the sound back until three beeps had piled up, then played them together. Every beep now plays on its own, on time.
 - Back, then Stop, sometimes stayed on the timer: when the string ended by itself just before the tap, the question closed and the tap was lost. The question now stays, says the string is finished and still takes you home.
 - If the microphone dies during a string, the string ends and keeps its shots, with a note. The timer used to freeze on the running screen, STOP did nothing and the string was lost.
