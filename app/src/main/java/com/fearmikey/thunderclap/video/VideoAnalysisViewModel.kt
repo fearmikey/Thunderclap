@@ -26,6 +26,7 @@ import com.fearmikey.thunderclap.core.ExportSize
 import com.fearmikey.thunderclap.core.ExportSizing
 import com.fearmikey.thunderclap.core.ExportTrim
 import com.fearmikey.thunderclap.core.HitZone
+import com.fearmikey.thunderclap.core.HitFactorTimeline
 import com.fearmikey.thunderclap.core.Hits
 import com.fearmikey.thunderclap.core.MarkerHint
 import com.fearmikey.thunderclap.core.MarkerHints
@@ -103,8 +104,13 @@ data class VideoUiState(
     val trimToRun: Boolean = true,
     /** The picked clip looks like a Thunderclap export (it already has a HUD burned in). */
     val pickedExport: Boolean = false,
+    /** "Hit factor gauge" on the overlay screen (per clip, off by default; needs hits). */
+    val hfGauge: Boolean = false,
 ) {
     val string: ShotString get() = markers.toShotString(parTimesMs)
+
+    /** The running hit factor the gauge draws, or null when it is off or there are no hits. */
+    val gauge: HitFactorTimeline? get() = if (hfGauge) HitFactorTimeline.of(string, score) else null
     val beepFreqHz: Double? get() = beepCandidates.getOrNull(beepIndex)?.freqHz
     val hasAudio: Boolean get() = issue != AnalysisIssue.NO_AUDIO
     val exporting: Boolean get() = export is ExportState.Running || export is ExportState.Saving
@@ -118,7 +124,7 @@ data class VideoUiState(
         }
 
     /** Everything an export depends on: a saved export no longer matches once this changes. */
-    internal val exportSignature: List<Any?> get() = listOf(uri, markers, parTimesMs, style, score, exportSize, exportRange)
+    internal val exportSignature: List<Any?> get() = listOf(uri, markers, parTimesMs, style, score, exportSize, exportRange, hfGauge)
 }
 
 /** One undo step: the markers and the detection choice that produced them. */
@@ -351,6 +357,7 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
                 issue = if (s.markers.beepMs != null && it.issue != AnalysisIssue.NO_AUDIO) null else it.issue,
                 markersEdited = s.edited,
                 restoredAtMs = s.savedAtMs,
+                hfGauge = s.hfGauge,
             )
         }
     }
@@ -527,6 +534,8 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
         prefs.save(s)
     }
 
+    fun setHfGauge(on: Boolean) = _state.update { it.copy(hfGauge = on) }
+
     fun setExportSize(s: ExportSize) {
         _state.update { it.copy(exportSize = s) }
         prefs.saveExportSize(s)
@@ -555,7 +564,7 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
         val job = OverlayExporter.Job(
             source = uri, string = st.string, beepMs = beep, style = st.style, score = st.score,
             hasAudio = st.hasAudio && info?.hasAudio != false, transcodeAudio = info?.matroska == true,
-            outputShortSide = target, clip = st.exportRange,
+            outputShortSide = target, clip = st.exportRange, gauge = st.gauge,
         )
         val signature = st.exportSignature
         // Where the HUD changes on every frame, relative to the export's first frame (see EtaEstimator).
@@ -675,6 +684,7 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
             parTimesMs = st.parTimesMs,
             score = st.score,
             edited = st.markersEdited,
+            hfGauge = st.hfGauge,
         )
     }
 

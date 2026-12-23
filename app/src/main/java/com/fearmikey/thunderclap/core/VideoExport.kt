@@ -159,4 +159,14 @@ object HudFrameKey {
         // shots fired (< 4096) | finished | hundredths shown
         return (hundredths shl 13) or (f.shotsFired.toLong().coerceAtMost(4095) shl 1) or (if (f.finished) 1L else 0L)
     }
+
+    /**
+     * What the hit factor gauge shows at [tMs]: the value in steps of 0.005 (finer than its two
+     * decimals) and its color zone, which can change within one step (the needle settling onto the
+     * final value turns it green).
+     */
+    fun gauge(timeline: HitFactorTimeline, tMs: Long): Long {
+        val v = timeline.displayAt(tMs)
+        return Math.round(v * 200) * 4 + HitFactorTimeline.zone(v, timeline.finalHf).ordinal
+    }
 }

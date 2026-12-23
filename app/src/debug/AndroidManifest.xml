@@ -6,5 +6,10 @@
             android:name=".video.DebugVideoEntryActivity"
             android:exported="true"
             android:theme="@style/Theme.Thunderclap" />
+        <!-- Renders the overlay layout matrix to files/hud and checks panel overlaps (HUDCHECK log). -->
+        <activity
+            android:name=".video.DebugHudMatrixActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Thunderclap" />
     </application>
 </manifest>

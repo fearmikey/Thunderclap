@@ -39,6 +39,7 @@ import androidx.media3.transformer.InAppMp4Muxer
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import com.fearmikey.thunderclap.core.ClipRange
+import com.fearmikey.thunderclap.core.HitFactorTimeline
 import com.fearmikey.thunderclap.core.HudFrameKey
 import com.fearmikey.thunderclap.core.Mp4AudioEdit
 import com.fearmikey.thunderclap.core.OverlayStyle
@@ -64,12 +65,15 @@ class HudCanvasOverlay(
     private val score: Scorecard? = null,
     /** Media time of the export's first frame: a trimmed export's frames are timed from 0 again. */
     private val clipStartMs: Long = 0,
+    /** Non-null draws the hit factor gauge. */
+    private val gauge: HitFactorTimeline? = null,
 ) : BitmapOverlay() {
     private val renderer = HudRenderer(labels)
     private var size: Size? = null
     private var bitmap: Bitmap? = null
     private var canvas: Canvas? = null
     private var lastKey = Long.MIN_VALUE
+    private var lastGaugeKey = Long.MIN_VALUE
 
     override fun configure(videoSize: Size) {
         super.configure(videoSize)
@@ -88,11 +92,14 @@ class HudCanvasOverlay(
         }
         val tMs = presentationTimeUs / 1000 + clipStartMs - beepMs
         val key = HudFrameKey.of(string, tMs, score?.officialTimeMs)
-        if (key != lastKey) {
+        // The gauge only adds a redraw while its needle moves (it holds still after the last shot).
+        val gaugeKey = gauge?.let { HudFrameKey.gauge(it, tMs) } ?: 0L
+        if (key != lastKey || gaugeKey != lastGaugeKey) {
             lastKey = key
+            lastGaugeKey = gaugeKey
             val c = checkNotNull(canvas)
             c.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-            renderer.draw(c, sz.width, sz.height, string, tMs, style, score = score)
+            renderer.draw(c, sz.width, sz.height, string, tMs, style, score = score, gauge = gauge)
         }
         return b
     }
@@ -138,6 +145,8 @@ class OverlayExporter(private val context: Context) {
         val outputShortSide: Int?,
         /** Export only this part of the clip ("Trim to the run"); null = the whole clip. */
         val clip: ClipRange? = null,
+        /** Burn in the hit factor gauge (null = off). */
+        val gauge: HitFactorTimeline? = null,
     )
 
     /** Starts the export; [onRendered] runs on the main thread when Transformer finishes. */
@@ -150,7 +159,7 @@ class OverlayExporter(private val context: Context) {
     private fun run(job: Job, onRendered: (file: File?, error: String?) -> Unit, retriesLeft: Int) {
         val out = File(context.cacheDir, "export-${SystemClock.elapsedRealtime()}.mp4")
         tempFile = out
-        val overlay = HudCanvasOverlay(HudLabels.from(context), job.string, job.beepMs, job.style, job.score, job.clip?.startMs ?: 0)
+        val overlay = HudCanvasOverlay(HudLabels.from(context), job.string, job.beepMs, job.style, job.score, job.clip?.startMs ?: 0, job.gauge)
         // Scale first, so the overlay bitmap and every GPU texture after it are output-sized: a
         // 1080p or 4K source exported at 720p needs a fraction of the memory (the 1080p export ran
         // the emulator out of memory with full-size textures).

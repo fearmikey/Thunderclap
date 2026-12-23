@@ -143,6 +143,7 @@ fun VideoAnalysisRoute(onBack: () -> Unit, parTimesMs: List<Long> = emptyList())
                 vm.player, clock, asp, dur, args.string, args.beepMs, args.style,
                 showControls = args.showControls,
                 score = args.score,
+                gauge = args.gauge,
                 fill = args.fill,
                 onFullscreen = args.onFullscreen,
                 caption = args.caption,
@@ -191,7 +192,7 @@ fun VideoAnalysisRoute(onBack: () -> Unit, parTimesMs: List<Long> = emptyList())
                 landscapeVideo = st.info?.let { VideoFullscreen.wantsLandscape(it.width, it.height) } == true,
                 onExit = { fullscreen = false },
             ) {
-                pane(PaneArgs(st.string, st.markers.beepMs, st.style, showControls = false, score = st.score, fill = true), duration, aspect)
+                pane(PaneArgs(st.string, st.markers.beepMs, st.style, showControls = false, score = st.score, gauge = st.gauge, fill = true), duration, aspect)
             }
         }
     }

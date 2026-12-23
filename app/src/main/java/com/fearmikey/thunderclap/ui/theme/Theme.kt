@@ -28,6 +28,8 @@ object Tc {
     val Dry = Color(0xFF35C8E0)
     val OnDry = Color(0xFF021216)
     val Good = Color(0xFF58D27A)
+    /** Amber between Good and Bad (the video hit factor gauge's "just under" zone). */
+    val Warn = Color(0xFFFFB627)
     val Bad = Color(0xFFFF5148)
 }
 

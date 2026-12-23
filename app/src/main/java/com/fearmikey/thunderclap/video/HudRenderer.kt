@@ -10,10 +10,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.withTranslation
 import com.fearmikey.thunderclap.R
+import com.fearmikey.thunderclap.core.GaugeZone
 import com.fearmikey.thunderclap.core.HitFactor
+import com.fearmikey.thunderclap.core.HitFactorTimeline
 import com.fearmikey.thunderclap.core.HitZone
 import com.fearmikey.thunderclap.core.Hud
 import com.fearmikey.thunderclap.core.HudBox
+import com.fearmikey.thunderclap.core.HudPlacement
 import com.fearmikey.thunderclap.core.OverlayLayout
 import com.fearmikey.thunderclap.core.OverlayStyle
 import com.fearmikey.thunderclap.core.PowerFactor
@@ -22,7 +25,9 @@ import com.fearmikey.thunderclap.core.ShotString
 import com.fearmikey.thunderclap.core.TimeFormat
 import com.fearmikey.thunderclap.ui.theme.Tc
 import java.util.Locale
+import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.sin
 
 /** HUD texts, resolved from resources once (the export draws on a GL thread). */
 data class HudLabels(
@@ -100,12 +105,25 @@ class HudRenderer(private val labels: HudLabels) {
     private val badBg = Tc.Bad.copy(alpha = 0.16f).toArgb()
     private val rail = Color.White.copy(alpha = 0.25f).toArgb()
     private val white = Color.White.toArgb()
+    private val warn = Tc.Warn.toArgb()
+    private val zoneTrack = mapOf(
+        GaugeZone.RED to Tc.Bad.copy(alpha = 0.38f).toArgb(),
+        GaugeZone.AMBER to Tc.Warn.copy(alpha = 0.38f).toArgb(),
+        GaugeZone.GREEN to Tc.Good.copy(alpha = 0.38f).toArgb(),
+    )
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val needle = Path()
+
+    /** Where the last [draw] put the panels (debug overlap checks). */
+    var lastPlacement: HudPlacement? = null
+        private set
 
     /**
      * @param tMs time since the start beep (negative before it).
      * @param beepKnown false draws nothing (no beep yet, so no meaningful time).
      * @param score hits entered for the run: once the string is done (and [OverlayStyle.showScore])
      *   a hit factor panel is drawn in the timer's column; an official time replaces the final time.
+     * @param gauge the running hit factor: non-null draws the hit factor gauge.
      */
     fun draw(
         canvas: Canvas,
@@ -116,10 +134,14 @@ class HudRenderer(private val labels: HudLabels) {
         style: OverlayStyle,
         beepKnown: Boolean = true,
         score: Scorecard? = null,
+        gauge: HitFactorTimeline? = null,
     ) {
         if (!beepKnown || width <= 0 || height <= 0) return
         canvasRef = canvas
-        val u = OverlayLayout.unit(width, height, style)
+        // Panel contents (text and padding) use the panel unit; the timeline keeps the layout unit.
+        val lu = OverlayLayout.unit(width, height, style)
+        val u = OverlayLayout.panelUnit(width, height, style)
+        val (gaugeW, gaugeH) = if (gauge != null) OverlayLayout.gaugeSize(width, height, style) else 0f to 0f
         val frame = Hud.at(string, tMs)
         val showPar = style.showParResult && string.parTimesMs.isNotEmpty()
 
@@ -150,11 +172,13 @@ class HudRenderer(private val labels: HudLabels) {
         // --- splits panel: measure
         val rowH = ROW * u
         val pad = 0.9f * u
+        // The gauge keeps one size all video; the splits list keeps at least three rows next to it.
+        val gaugeRoom = OverlayLayout.gaugeRoom(width, height, style, gaugeH, MIN_ROWS * rowH + 2 * pad)
         var rows = IntRange.EMPTY
         var splitsW = 0f
         var splitsH = 0f
         if (style.showsSplits && frame.shotsFired > 0) {
-            val maxRows = OverlayLayout.maxSplitRows(OverlayLayout.splitsMaxHeight(width, height, style), rowH, pad)
+            val maxRows = OverlayLayout.maxSplitRows(OverlayLayout.splitsMaxHeight(width, height, style, gaugeRoom), rowH, pad)
             rows = OverlayLayout.visibleSplits(frame.shotsFired, maxRows)
             var inner = 0f
             for (i in rows) {
@@ -184,7 +208,8 @@ class HudRenderer(private val labels: HudLabels) {
             scoreH = SCORE_TOP * u + 5.6f * u * 0.9f + 0.6f * u + 2 * SUB * u * 1.2f + 0.3f * u + 1.4f * u
         }
 
-        val place = OverlayLayout.place(width, height, style, timerW, timerH, splitsW, splitsH, scoreW, scoreH)
+        val place = OverlayLayout.place(width, height, style, timerW, timerH, splitsW, splitsH, scoreW, scoreH, gaugeW, gaugeH, gaugeRoom)
+        lastPlacement = place
 
         // --- timer panel: draw
         val t = place.timer
@@ -245,22 +270,32 @@ class HudRenderer(private val labels: HudLabels) {
             }
         }
 
+        // --- gauge: draw (content in panel units at scale 1, drawn at the placement's scale)
+        val gb = place.gauge
+        if (gauge != null && gb != null) {
+            val k = place.gaugeScale
+            canvas.withTranslation(gb.left, gb.top) {
+                scale(k, k)
+                drawGauge(this, gb.width / k, gb.height / k, gaugeW / OverlayLayout.GAUGE_W, gauge, gauge.displayAt(tMs))
+            }
+        }
+
         // --- timeline: draw
         place.timeline?.let { b ->
-            roundRect(b, 1.5f * u, lineBg)
+            roundRect(b, 1.5f * lu, lineBg)
             val span = OverlayLayout.timelineSpanMs(string, showPar)
-            val r = HudBox(b.left + 1.5f * u, b.top + 1.3f * u, b.width - 3f * u, 0.45f * u)
-            roundRect(r, 0.3f * u, rail)
+            val r = HudBox(b.left + 1.5f * lu, b.top + 1.3f * lu, b.width - 3f * lu, 0.45f * lu)
+            roundRect(r, 0.3f * lu, rail)
             val f = OverlayLayout.timelineFraction(frame.elapsedMs, span)
-            if (f > 0) roundRect(HudBox(r.left, r.top, r.width * f, r.height), 0.3f * u, live)
+            if (f > 0) roundRect(HudBox(r.left, r.top, r.width * f, r.height), 0.3f * lu, live)
             for (i in 0 until frame.shotsFired) {
                 val sx = r.left + r.width * OverlayLayout.timelineFraction(string.shotsMs[i], span)
-                roundRect(HudBox(sx - 0.225f * u, r.top - 0.6f * u, 0.45f * u, 1.6f * u), 0.2f * u, white)
+                roundRect(HudBox(sx - 0.225f * lu, r.top - 0.6f * lu, 0.45f * lu, 1.6f * lu), 0.2f * lu, white)
             }
             if (showPar) {
                 val px = r.left + r.width * OverlayLayout.timelineFraction(string.parTimesMs.last(), span)
                 fill.color = good
-                canvas.drawRect(px - 0.175f * u, r.top - u, px + 0.175f * u, r.top + 1.4f * u, fill)
+                canvas.drawRect(px - 0.175f * lu, r.top - lu, px + 0.175f * lu, r.top + 1.4f * lu, fill)
             }
         }
         canvasRef = null
@@ -274,6 +309,103 @@ class HudRenderer(private val labels: HudLabels) {
         /** Split list row height and text size, in units. */
         const val ROW = 4.1f
         const val SPLIT = 2.9f
+        /** Gauge arc radius and value text, in panel units; the arc runs 240 degrees from lower left. */
+        const val GAUGE_R = 6.0f
+        const val GAUGE_VALUE = 3.3f
+        /** Split rows the gauge always leaves the splits panel. */
+        const val MIN_ROWS = 3
+        const val START = 150f
+        const val SWEEP = 240f
+    }
+
+    /**
+     * The hit factor gauge in a [w] x [h] panel ([u] = panel unit): a 240 degree arc from 0 to the
+     * timeline's fixed full scale, zone colors relative to the final hit factor (red well below it,
+     * amber just under, green above), a white tick at the final value, the needle and the value with
+     * two decimals under the hub. The needle, the filled arc and the value take the zone color of
+     * the current value.
+     */
+    private fun drawGauge(canvas: Canvas, w: Float, h: Float, u: Float, tl: HitFactorTimeline, value: Double) {
+        roundRect(HudBox(0f, 0f, w, h), 1.4f * u, panelBg)
+        val max = tl.scaleMax
+        val cx = w / 2
+        val r = GAUGE_R * u
+        val cy = 1.25f * u + r
+        val trackW = 1.1f * u
+        fun angle(v: Double): Float = (START + SWEEP * (v / max).coerceIn(0.0, 1.0)).toFloat()
+        fun px(a: Float, rad: Float) = cx + rad * cos(Math.toRadians(a.toDouble())).toFloat()
+        fun py(a: Float, rad: Float) = cy + rad * sin(Math.toRadians(a.toDouble())).toFloat()
+        rect.set(cx - r, cy - r, cx + r, cy + r)
+        stroke.strokeCap = Paint.Cap.BUTT
+        stroke.strokeWidth = trackW
+        // Zone track.
+        val f = tl.finalHf
+        val bounds = listOf(0.0, f * HitFactorTimeline.AMBER_FROM, f, max)
+        listOf(GaugeZone.RED, GaugeZone.AMBER, GaugeZone.GREEN).forEachIndexed { i, z ->
+            val a0 = angle(bounds[i])
+            val a1 = angle(bounds[i + 1])
+            if (a1 > a0) {
+                stroke.color = zoneTrack.getValue(z)
+                canvas.drawArc(rect, a0, a1 - a0, false, stroke)
+            }
+        }
+        val zone = HitFactorTimeline.zone(value, f)
+        val zc = when (zone) {
+            GaugeZone.GREEN -> good
+            GaugeZone.AMBER -> warn
+            GaugeZone.RED -> bad
+        }
+        // Filled arc up to the value.
+        val av = angle(value)
+        if (av > START) {
+            stroke.color = zc
+            canvas.drawArc(rect, START, av - START, false, stroke)
+        }
+        // Scale ticks inside the arc.
+        val step = HitFactorTimeline.tickStep(max)
+        stroke.color = brandInk
+        stroke.strokeWidth = 0.22f * u
+        var t = 0.0
+        while (t <= max + 1e-9) {
+            val a = angle(t)
+            canvas.drawLine(px(a, r - trackW / 2 - 0.25f * u), py(a, r - trackW / 2 - 0.25f * u), px(a, r - trackW / 2 - 1.0f * u), py(a, r - trackW / 2 - 1.0f * u), stroke)
+            t += step
+        }
+        // Final hit factor tick across the track.
+        val afin = angle(f)
+        stroke.color = white
+        stroke.strokeWidth = 0.42f * u
+        stroke.strokeCap = Paint.Cap.ROUND
+        canvas.drawLine(px(afin, r - trackW / 2 - 0.9f * u), py(afin, r - trackW / 2 - 0.9f * u), px(afin, r + trackW / 2 + 0.5f * u), py(afin, r + trackW / 2 + 0.5f * u), stroke)
+        // Needle: a tapered wedge from the hub to just inside the ticks.
+        val len = r - trackW / 2 - 0.6f * u
+        val back = 1.0f * u
+        val half = 0.5f * u
+        val rad = Math.toRadians(av.toDouble())
+        val dx = cos(rad).toFloat()
+        val dy = sin(rad).toFloat()
+        needle.reset()
+        needle.moveTo(cx + dx * len, cy + dy * len)
+        needle.lineTo(cx - dy * half - dx * back, cy + dx * half - dy * back)
+        needle.lineTo(cx + dy * half - dx * back, cy - dx * half - dy * back)
+        needle.close()
+        fill.color = zc
+        canvas.drawPath(needle, fill)
+        fill.color = white
+        canvas.drawCircle(cx, cy, 0.85f * u, fill)
+        // "HF" in the free top corner (as on the score panel), the value under the hub, 0 and full
+        // scale at the arc's ends.
+        textLine(canvas, labels.hf, 0.75f * u, 0.55f * u, 1.9f * u, bold, 1.7f * u, 0.1f, live)
+        val v = String.format(Locale.US, "%.2f", value)
+        val vw = measure(v, semi, GAUGE_VALUE * u, 0.01f)
+        textLine(canvas, v, cx - vw / 2, cy + 1.3f * u, GAUGE_VALUE * u * 0.9f, semi, GAUGE_VALUE * u, 0.01f, white)
+        val endY = py(START, r) + 0.9f * u
+        val zero = "0"
+        val full = if (max % 1.0 == 0.0) max.toLong().toString() else String.format(Locale.US, "%.1f", max)
+        val zw = measure(zero, bold, 1.6f * u, 0.04f)
+        val fw = measure(full, bold, 1.6f * u, 0.04f)
+        textLine(canvas, zero, px(START, r) - zw / 2, endY, 1.8f * u, bold, 1.6f * u, 0.04f, muted)
+        textLine(canvas, full, px(START + SWEEP, r) - fw / 2, endY, 1.8f * u, bold, 1.6f * u, 0.04f, muted)
     }
 
     private fun measure(s: String, tf: Typeface, size: Float, spacingEm: Float): Float {

@@ -257,7 +257,7 @@ internal fun AnalysisScreen(
         // s7 shows Timer + splits over the player (the timeline would sit under the controls).
         val previewStyle = if (st.style.layout == HudLayout.FULL) st.style.copy(layout = HudLayout.TIMER_SPLITS) else st.style
         val paneArgs = PaneArgs(
-            string, st.markers.beepMs, previewStyle, showControls = true, score = st.score,
+            string, st.markers.beepMs, previewStyle, showControls = true, score = st.score, gauge = st.gauge,
             caption = if (st.exporting) stringResource(R.string.video_preview_paused) else null,
         )
         val scroll = rememberScrollState()

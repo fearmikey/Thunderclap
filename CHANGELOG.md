@@ -4,6 +4,12 @@ All notable changes to Thunderclap are documented here.
 
 ## [Unreleased]
 
+### Added
+- Hit factor gauge on the video overlay: a speedometer of your running hit factor through the stage (points so far / time since the beep), so you can see where long transitions, reloads and movement cost you points per second. Switch it on under Overlay > Hit factor gauge once your hits are entered; it shows in the preview, full screen and the export, colors green above your final hit factor, amber just under it and red well below, marks the final value on the dial, and is saved with the clip.
+
+### Improved
+- All overlay text is about 22 % bigger (time, shot count, splits, par result, hit factor card); panels still never overlap or run off the frame at any size, layout or corner. On a big HUD in a landscape clip the hit factor card moves next to the timer, or takes the splits' place on the end card, instead of being dropped.
+
 ## [0.2.0] - 2026-12-20
 
 First test build for phones (0.1.0 was never released, so everything is listed here).
