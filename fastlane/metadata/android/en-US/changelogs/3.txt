@@ -1,0 +1,7 @@
+First public release.
+• Live and dry fire shot timer: start beep, par times, splits, auto-repeat
+• Tells voices from shots better; every beep now plays on time
+• Guided setup and dry-fire safety checklist
+• Session summary, History with CSV export
+• Video scoring: finds the beep and shots, hit factor with an optional gauge, exports a copy with time, splits and score
+• List of scored videos to pick up where you left off

@@ -16,7 +16,7 @@ A free and open-source shot timer for Android, for live fire and dry fire.
 
 No ads, no tracking, no network permission. Everything stays on your phone.
 
-Status: in development (0.2.0, test builds; F-Droid listing planned once the repo has been public and maintained for 3 months).
+Status: 0.3.0, first public release. APKs are on the [Releases](https://github.com/fearmikey/Thunderclap/releases) page; an F-Droid listing is planned.
 
 ## Build
 

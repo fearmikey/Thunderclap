@@ -13,8 +13,8 @@ android {
         applicationId = "com.fearmikey.thunderclap"
         minSdk = 29            // photo picker backport + MediaStore IS_PENDING without storage permission
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     buildTypes {
@@ -23,6 +23,10 @@ android {
             // scripts/build-release.sh signs it; F-Droid compares against the unsigned build.
             isMinifyEnabled = true
             isShrinkResources = true
+            // Reproducible builds: don't embed the git commit hash (META-INF/version-control-info.textproto).
+            vcsInfo {
+                include = false
+            }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

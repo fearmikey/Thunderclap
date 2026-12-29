@@ -1,8 +1,8 @@
 {
   "manifest_meta": {
     "purpose": "Code map for AI agents. Consult before editing; update in the same change whenever files, features, data flows, preferences, assets or build config change (see AGENTS.md).",
-    "last_updated": "2026-12-23",
-    "app_version": "0.2.0 (versionCode 2, test build; no tag yet)"
+    "last_updated": "2026-12-29",
+    "app_version": "0.3.0 (versionCode 3)"
   },
   "project": {
     "name": "Thunderclap",
@@ -184,7 +184,7 @@
     "scripts/build-release.sh": "Signed release APK from a fresh clone of a tag (git clean + assembleRelease, v2/v3 signing with --alignment-preserved); checks tag == v<versionName>; output dist/<tag>/Thunderclap-X.Y.Z.apk; config ~/.config/thunderclap-release/release.env (never read it)",
     "docs/RELEASING.md": "Release steps, reproducibility check, F-Droid prerequisites (repo public, eligible from 2027-03-19)",
     "fdroid/com.fearmikey.thunderclap.yml": "Draft fdroiddata recipe (universal APK, Binaries = GitHub release APK, AutoUpdateMode Version, UpdateCheckMode Tags); commit and AllowedAPKSigningKeys are TODO placeholders",
-    "fastlane/metadata/android/en-US/": "title, short (<= 80 chars) and full description, changelogs/<versionCode>.txt, images/icon.png (512x512); phoneScreenshots still to do"
+    "fastlane/metadata/android/en-US/": "title, short (<= 80 chars) and full description, changelogs/<versionCode>.txt, images/icon.png (512x512), featureGraphic.png (1024x500), phoneScreenshots/1-7.png"
   },
   "known_gaps_and_stubs": []
 }
