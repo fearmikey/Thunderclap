@@ -4,6 +4,10 @@ All notable changes to Thunderclap are documented here.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-29
+
+First public release.
+
 ### Added
 - Hit factor gauge on the video overlay: a speedometer of your running hit factor through the stage (points so far / time since the beep), so you can see where long transitions, reloads and movement cost you points per second. Switch it on under Overlay > Hit factor gauge once your hits are entered; it shows in the preview, full screen and the export, colors green above your final hit factor, amber just under it and red well below, marks the final value on the dial, and is saved with the clip.
 - Scored videos: a list of every video you scored, with a thumbnail, time, shots, hit factor and date. Open it from History, or from the video screen's intro and menu. Tap one to pick up where you left off, or delete it (with Undo; the video itself is never touched). If a video was deleted or can't be opened any more, its numbers stay in the list, and picking the same file again brings your work back.
@@ -28,7 +32,7 @@ All notable changes to Thunderclap are documented here.
 
 ## [0.2.0] - 2026-12-20
 
-First test build for phones (0.1.0 was never released, so everything is listed here).
+Test build for phones, never published (neither was 0.1.0, so everything is listed here).
 
 ### Added
 - Shot detection, start-beep detection and timer logic (`core/`), with unit tests.

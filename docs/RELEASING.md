@@ -72,20 +72,13 @@ The release APK requests only `RECORD_AUDIO`: `app/src/release/AndroidManifest.x
 
 ## F-Droid
 
-Not yet. Two prerequisites before the fdroiddata inclusion MR:
-
-- **Make the GitHub repo public.** It is private today; F-Droid can only build public source.
-- **Wait until 2027-03-19.** fdroiddata closes new-app MRs for repos maintained less than about three
-  months, and the repo was created on 2026-12-19.
-
 The draft recipe is `fdroid/com.fearmikey.thunderclap.yml` (one universal APK, `Binaries` pointing at
-the GitHub release APK, `AutoUpdateMode: Version`, `UpdateCheckMode: Tags`). Before the MR, fill in the
-tag's full commit SHA and `AllowedAPKSigningKeys`, then lint and build it with fdroidserver on Tower
-(`fdroid rewritemeta`, `fdroid lint`, `fdroid checkupdates`, `fdroid build`), as for my other apps.
+the GitHub release APK, `AutoUpdateMode: Version`, `UpdateCheckMode: Tags`). While the inclusion MR on
+fdroiddata is open, its recipe has to move to each new release; once it is merged, F-Droid picks up new
+tags by itself.
 
 F-Droid reads the store text, icon, changelogs and screenshots from `fastlane/metadata/android/en-US/`
-at the tagged commit, so metadata changes show up with the next release. Phone screenshots
-(`images/phoneScreenshots/`) are still to do.
+at the tagged commit, so metadata changes show up with the next release.
 
 People who install the GitHub APK can update to the F-Droid build (and back) only because both carry
 my signature; that's what reproducible builds buy.

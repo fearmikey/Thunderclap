@@ -1,5 +1,4 @@
 Categories:
-  - Sports & Health
   - Timer
 License: GPL-3.0-or-later
 AuthorName: Mike (fearmikey)
@@ -15,9 +14,9 @@ Repo: https://github.com/fearmikey/Thunderclap.git
 Binaries: https://github.com/fearmikey/Thunderclap/releases/download/v%v/Thunderclap-%v.apk
 
 Builds:
-  - versionName: 0.1.0
-    versionCode: 1
-    commit: TODO-full-sha-of-tag-v0.1.0
+  - versionName: 0.3.0
+    versionCode: 3
+    commit: TODO-full-sha-of-tag-v0.3.0
     subdir: app
     sudo:
       - apt-get update
@@ -28,9 +27,9 @@ Builds:
     rm:
       - gradle/gradle-daemon-jvm.properties
 
-AllowedAPKSigningKeys: TODO-sha256-of-release-signing-cert
+AllowedAPKSigningKeys: 39d060f87203bba9fbedb5e22716efd3e02eac799ddcde8a98a4c07663c1cf5f
 
 AutoUpdateMode: Version
-UpdateCheckMode: Tags
-CurrentVersion: 0.1.0
-CurrentVersionCode: 1
+UpdateCheckMode: Tags ^v[0-9.]+$
+CurrentVersion: 0.3.0
+CurrentVersionCode: 3
