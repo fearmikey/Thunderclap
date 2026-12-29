@@ -42,4 +42,5 @@ When the owner asks for a release ("do a release", "cut 0.2.0"), the agent runs 
 5. **Commit and tag:** `Release X.Y.Z: <summary>`, annotated tag `vX.Y.Z` ("Thunderclap X.Y.Z"). A pushed tag is never moved: fix forward.
 6. **Signed APK:** `scripts/build-release.sh vX.Y.Z` on the owner's machine (keystore config in `~/.config/thunderclap-release/release.env`; never read, print or grep that file, never ask for the password). Output `dist/vX.Y.Z/Thunderclap-X.Y.Z.apk`.
 7. **GitHub release:** `gh release create vX.Y.Z dist/vX.Y.Z/*.apk --title "Thunderclap X.Y.Z" --notes "<CHANGELOG section>"`.
-8. **F-Droid:** no inclusion MR yet (the repo must be public and about 3 months old first).
+   The signing certificate SHA-256 the build prints must be `39d060f87203bba9fbedb5e22716efd3e02eac799ddcde8a98a4c07663c1cf5f`; if it differs, stop and tell the owner.
+8. **F-Droid:** the inclusion MR is <https://gitlab.com/fdroid/fdroiddata/-/merge_requests/64906> (opened 2026-12-29; check its state first). While it is open, its recipe must be moved to each new release, after the GitHub release has its APK (ask before pushing to the fork). After it is merged, new tags are picked up automatically.
