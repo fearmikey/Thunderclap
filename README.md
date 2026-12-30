@@ -1,6 +1,48 @@
-# Thunderclap
+<h1 align="center"><img src="docs/readme/header.svg" width="100%" alt="Thunderclap"></h1>
+
+<p align="center">
+  <a href="https://github.com/fearmikey/Thunderclap/releases/latest"><img src="https://img.shields.io/github/v/release/fearmikey/Thunderclap?style=for-the-badge&color=FF6A1A&labelColor=0C0D0F&label=release" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/Android-10%2B-FF6A1A?style=for-the-badge&labelColor=0C0D0F" alt="Android 10+">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-35C8E0?style=for-the-badge&labelColor=0C0D0F" alt="license GPL-3.0"></a>
+  <img src="https://img.shields.io/badge/network-none-35C8E0?style=for-the-badge&labelColor=0C0D0F" alt="network none">
+</p>
+
+<p align="center">
+  <a href="#course-of-fire">Course of fire</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#build">Build</a> ·
+  <a href="#license">License</a>
+</p>
 
 A free and open-source shot timer for Android, for live fire and dry fire.
+
+<table align="center">
+  <tr>
+    <td align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="160" alt="Live or dry"><br><sub>Live or dry</sub></td>
+    <td align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="160" alt="On the clock"><br><sub>On the clock</sub></td>
+    <td align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" width="160" alt="Pick a drill"><br><sub>Pick a drill</sub></td>
+    <td align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/7.png" width="160" alt="Ready on the line"><br><sub>Ready on the line</sub></td>
+    <td align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="160" alt="Video scoring"><br><sub>Video scoring</sub></td>
+  </tr>
+</table>
+
+<p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
+
+## Course of fire
+
+These drills are built in, and every par can be changed:
+
+| Drill | Rounds | Par |
+|---|:---:|---:|
+| **Bill Drill** | 6 | `2.00` |
+| **F.A.S.T.** | 6 | `5.00` |
+| **El Presidente** | 12 | `10.00` |
+| **Mozambique** | 3 | `2.00` |
+| **Draw to first shot** (dry fire) | 1 | `1.20` |
+
+<p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
+
+## Features
 
 - **Guided start**: pick Live fire or Dry fire on the home screen and Thunderclap walks you through setup the first time (calibrate on 3 shots, pick a drill, start); after that, Quick start takes you straight to the line
 - **Start beep** with adjustable volume, pitch (800-4,000 Hz) and length; instant, fixed or random start delay
@@ -18,6 +60,8 @@ No ads, no tracking, no network permission. Everything stays on your phone.
 
 Status: 0.3.0, first public release. APKs are on the [Releases](https://github.com/fearmikey/Thunderclap/releases) page; an F-Droid listing is planned.
 
+<p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
+
 ## Build
 
 ```
@@ -27,6 +71,8 @@ Status: 0.3.0, first public release. APKs are on the [Releases](https://github.c
 Release builds are reproducible: `./gradlew assembleRelease` from a clean clone gives a byte-identical
 `app-release-unsigned.apk` (checked with two clean clones), which is how F-Droid verifies the signed APK on GitHub.
 Signed release APKs come from `scripts/build-release.sh <tag>`; see [docs/RELEASING.md](docs/RELEASING.md).
+
+<p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
 
 ## License
 
