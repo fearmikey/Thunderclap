@@ -2,7 +2,7 @@
   "manifest_meta": {
     "purpose": "Code map for AI agents. Consult before editing; update in the same change whenever files, features, data flows, preferences, assets or build config change (see AGENTS.md).",
     "last_updated": "2026-12-31",
-    "app_version": "0.3.0 (versionCode 3)"
+    "app_version": "0.3.1 (versionCode 4)"
   },
   "project": {
     "name": "Thunderclap",

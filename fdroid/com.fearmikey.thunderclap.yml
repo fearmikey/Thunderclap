@@ -14,9 +14,9 @@ Repo: https://github.com/fearmikey/Thunderclap.git
 Binaries: https://github.com/fearmikey/Thunderclap/releases/download/v%v/Thunderclap-%v.apk
 
 Builds:
-  - versionName: 0.3.0
-    versionCode: 3
-    commit: TODO-full-sha-of-tag-v0.3.0
+  - versionName: 0.3.1
+    versionCode: 4
+    commit: TODO-full-sha-of-tag-v0.3.1
     subdir: app
     sudo:
       - apt-get update
@@ -24,12 +24,10 @@ Builds:
       - update-alternatives --auto java
     gradle:
       - yes
-    rm:
-      - gradle/gradle-daemon-jvm.properties
 
 AllowedAPKSigningKeys: 39d060f87203bba9fbedb5e22716efd3e02eac799ddcde8a98a4c07663c1cf5f
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9.]+$
-CurrentVersion: 0.3.0
-CurrentVersionCode: 3
+CurrentVersion: 0.3.1
+CurrentVersionCode: 4

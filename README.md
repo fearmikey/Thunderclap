@@ -58,7 +58,7 @@ These drills are built in, and every par can be changed:
 
 No ads, no tracking, no network permission. Everything stays on your phone.
 
-Status: 0.3.0, first public release. APKs are on the [Releases](https://github.com/fearmikey/Thunderclap/releases) page; an F-Droid listing is planned.
+Status: 0.3.1. APKs are on the [Releases](https://github.com/fearmikey/Thunderclap/releases) page; an F-Droid listing is planned.
 
 <p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
 
