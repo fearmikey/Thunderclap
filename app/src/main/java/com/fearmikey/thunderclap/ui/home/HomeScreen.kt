@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -48,6 +50,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fearmikey.thunderclap.R
@@ -84,11 +87,12 @@ fun HomeScreen(
         ) {
             Icon(Icons.Rounded.Bolt, null, Modifier.size(24.dp), tint = Tc.Live)
             Spacer(Modifier.width(6.dp))
-            Text(
-                stringResource(R.string.brand_title), maxLines = 1, softWrap = false, color = Tc.Ink,
-                style = TextStyle(fontFamily = Condensed, fontWeight = FontWeight.Bold, fontSize = 21.sp, letterSpacing = 1.7.sp),
+            // Large system text: the title shrinks to fit so History and Settings keep their full size.
+            BasicText(
+                stringResource(R.string.brand_title), Modifier.weight(1f), maxLines = 1, softWrap = false,
+                style = TextStyle(fontFamily = Condensed, fontWeight = FontWeight.Bold, fontSize = 21.sp, letterSpacing = 0.08.em, color = Tc.Ink),
+                autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 21.sp, stepSize = 0.5.sp),
             )
-            Spacer(Modifier.weight(1f))
             IconButton(onClick = onHistory) { Icon(Icons.Rounded.History, stringResource(R.string.cd_history), tint = Tc.Ink) }
             IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, stringResource(R.string.cd_settings), tint = Tc.Ink) }
         }
