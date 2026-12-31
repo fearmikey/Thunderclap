@@ -4,6 +4,10 @@ All notable changes to Thunderclap are documented here.
 
 ## [Unreleased]
 
+### Fixed
+- Very large text (200 %) on narrow phones: "Pick video", "Continue" and "Scored videos" could be pushed off the bottom of the Score a video screen with no way to scroll to them. The screen scrolls now.
+- Very large text on narrow phones: the settings button on the home screen shrank to nothing because the title took its place. The title now shrinks to fit instead.
+
 ## [0.3.0] - 2026-12-29
 
 First public release.
