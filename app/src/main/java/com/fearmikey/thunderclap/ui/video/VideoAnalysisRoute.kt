@@ -55,6 +55,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fearmikey.thunderclap.R
+import com.fearmikey.thunderclap.core.PlaybackSpeed
 import com.fearmikey.thunderclap.core.VideoFullscreen
 import com.fearmikey.thunderclap.core.VideoSession
 import com.fearmikey.thunderclap.ui.theme.Tc
@@ -163,8 +164,11 @@ fun VideoAnalysisRoute(onBack: () -> Unit, parTimesMs: List<Long> = emptyList(),
     val duration = st.info?.durationMs?.takeIf { it > 0 } ?: 1L
     val aspect = st.info?.aspect ?: (16f / 9f)
     val playLabel = stringResource(R.string.video_play)
+    val speed by vm.speed.collectAsState()
+    LaunchedEffect(speed, overlay) { vm.applySpeed(if (overlay) PlaybackSpeed.NORMAL else speed) }
     val pane = remember(vm) {
         movableContentOf { args: PaneArgs, dur: Long, asp: Float ->
+            val paneSpeed by vm.speed.collectAsState()
             VideoPane(
                 vm.player, clock, asp, dur, args.string, args.beepMs, args.style,
                 showControls = args.showControls,
@@ -172,6 +176,8 @@ fun VideoAnalysisRoute(onBack: () -> Unit, parTimesMs: List<Long> = emptyList(),
                 gauge = args.gauge,
                 fill = args.fill,
                 onFullscreen = args.onFullscreen,
+                speed = paneSpeed,
+                onSpeed = vm::nextSpeed,
                 caption = args.caption,
                 modifier = if (args.onTap != null) Modifier.clickable(onClickLabel = playLabel, onClick = args.onTap) else Modifier,
             )
@@ -225,6 +231,8 @@ fun VideoAnalysisRoute(onBack: () -> Unit, parTimesMs: List<Long> = emptyList(),
                 durationMs = duration,
                 markers = st.markers,
                 landscapeVideo = st.info?.let { VideoFullscreen.wantsLandscape(it.width, it.height) } == true,
+                speed = speed,
+                onSpeed = vm::nextSpeed,
                 onExit = { fullscreen = false },
             ) {
                 pane(PaneArgs(st.string, st.markers.beepMs, st.style, showControls = false, score = st.score, gauge = st.gauge, fill = true), duration, aspect)

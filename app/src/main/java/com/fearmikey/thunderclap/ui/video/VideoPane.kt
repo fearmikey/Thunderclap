@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
@@ -50,6 +51,7 @@ import com.fearmikey.thunderclap.R
 import com.fearmikey.thunderclap.core.HitFactorTimeline
 import com.fearmikey.thunderclap.core.MediaTime
 import com.fearmikey.thunderclap.core.OverlayStyle
+import com.fearmikey.thunderclap.core.PlaybackSpeed
 import com.fearmikey.thunderclap.core.Scorecard
 import com.fearmikey.thunderclap.core.ShotString
 import com.fearmikey.thunderclap.core.VideoFullscreen
@@ -133,6 +135,8 @@ fun VideoPane(
     fill: Boolean = false,
     onFullscreen: (() -> Unit)? = null,
     caption: String? = null,
+    speed: PlaybackSpeed = PlaybackSpeed.NORMAL,
+    onSpeed: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val renderer = remember(context) { HudRenderer(HudLabels.from(context)) }
@@ -192,7 +196,7 @@ fun VideoPane(
         if (showControls) {
             val shade = Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))
             PaneControls(
-                player, clock, durationMs, onFullscreen,
+                player, clock, durationMs, speed, onSpeed, onFullscreen,
                 Modifier.align(Alignment.BottomCenter).then(if (controlsBelow) Modifier else Modifier.background(shade)),
             )
         }
@@ -201,9 +205,17 @@ fun VideoPane(
 
 private val CONTROLS_HEIGHT = 40.dp
 
-/** Play/pause, position and the full screen button. */
+/** Play/pause, position, playback speed and the full screen button. */
 @Composable
-private fun PaneControls(player: Player, clock: PlayerClock, durationMs: Long, onFullscreen: (() -> Unit)?, modifier: Modifier) {
+private fun PaneControls(
+    player: Player,
+    clock: PlayerClock,
+    durationMs: Long,
+    speed: PlaybackSpeed,
+    onSpeed: () -> Unit,
+    onFullscreen: (() -> Unit)?,
+    modifier: Modifier,
+) {
     Row(modifier.fillMaxWidth().height(CONTROLS_HEIGHT).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         val playLabel = stringResource(if (clock.playing) R.string.video_pause else R.string.video_play)
         Box(
@@ -224,9 +236,13 @@ private fun PaneControls(player: Player, clock: PlayerClock, durationMs: Long, o
             style = Digits.style(13, FontWeight.SemiBold),
             color = Color.White,
             fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            // Takes what is left, so large text can't push the buttons out of the row.
+            modifier = Modifier.weight(1f),
         )
+        SpeedButton(speed, onSpeed, height = CONTROLS_HEIGHT)
         if (onFullscreen != null) {
-            Spacer(Modifier.weight(1f))
             Box(Modifier.size(40.dp).clickable(onClick = onFullscreen), contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.Fullscreen, stringResource(R.string.video_fullscreen), tint = Color.White)
             }
