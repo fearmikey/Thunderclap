@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
@@ -25,11 +26,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.fearmikey.thunderclap.R
+import com.fearmikey.thunderclap.core.PlaybackSpeed
 import com.fearmikey.thunderclap.ui.theme.Condensed
 import com.fearmikey.thunderclap.ui.theme.Digits
 import com.fearmikey.thunderclap.ui.theme.Tc
@@ -113,6 +120,29 @@ internal fun RoundAction(icon: ImageVector, caption: String, onClick: () -> Unit
                 fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp, color = Tc.Muted,
             )
         }
+    }
+}
+
+/** Playback speed in a player's controls row: each tap goes 1x, 0.5x, 0.25x; orange while slowed down. */
+@Composable
+internal fun SpeedButton(speed: PlaybackSpeed, onClick: () -> Unit, height: Dp) {
+    val label = stringResource(
+        when (speed) {
+            PlaybackSpeed.NORMAL -> R.string.video_speed_normal
+            PlaybackSpeed.HALF -> R.string.video_speed_half
+            PlaybackSpeed.QUARTER -> R.string.video_speed_quarter
+        },
+    )
+    val description = stringResource(R.string.video_speed, label)
+    Box(
+        Modifier.height(height).widthIn(min = 52.dp).clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 6.dp).clearAndSetSemantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label, style = Digits.style(15, FontWeight.SemiBold), maxLines = 1,
+            color = if (speed == PlaybackSpeed.NORMAL) Color.White else Tc.Live,
+        )
     }
 }
 

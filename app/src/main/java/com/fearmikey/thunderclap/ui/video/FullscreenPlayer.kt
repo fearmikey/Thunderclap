@@ -54,6 +54,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -61,6 +62,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.Player
 import com.fearmikey.thunderclap.R
 import com.fearmikey.thunderclap.core.MediaTime
+import com.fearmikey.thunderclap.core.PlaybackSpeed
 import com.fearmikey.thunderclap.core.VideoFullscreen
 import com.fearmikey.thunderclap.core.VideoMarkers
 import com.fearmikey.thunderclap.ui.theme.Digits
@@ -69,7 +71,7 @@ import kotlinx.coroutines.delay
 
 /**
  * Fullscreen player (mockup s9): the shared video pane filling the screen with the live HUD in the
- * export style, play/pause, a scrub bar with beep and shot ticks, and exit. A landscape clip turns
+ * export style, play/pause, speed, a scrub bar with beep and shot ticks, and exit. A landscape clip turns
  * the screen to landscape; the system bars hide while it is open. State lives in the ViewModel's
  * player and the route's saveable flag, so a rotation keeps position and play state.
  */
@@ -80,6 +82,8 @@ internal fun FullscreenPlayer(
     durationMs: Long,
     markers: VideoMarkers,
     landscapeVideo: Boolean,
+    speed: PlaybackSpeed,
+    onSpeed: () -> Unit,
     onExit: () -> Unit,
     pane: @Composable () -> Unit,
 ) {
@@ -165,8 +169,13 @@ internal fun FullscreenPlayer(
                             stringResource(R.string.video_position, MediaTime.precise(pos), MediaTime.whole(durationMs)),
                             style = Digits.style(15, FontWeight.SemiBold),
                             color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            // Upright it takes what is left, so large text can't push the buttons out of the row.
+                            modifier = if (oneRow) Modifier else Modifier.weight(1f),
                         )
-                        if (oneRow) scrub(Modifier.weight(1f).padding(horizontal = 12.dp)) else Spacer(Modifier.weight(1f))
+                        if (oneRow) scrub(Modifier.weight(1f).padding(horizontal = 12.dp))
+                        SpeedButton(speed, { touched(); onSpeed() }, height = 48.dp)
                         ControlButton(Icons.Filled.FullscreenExit, stringResource(R.string.video_exit_fullscreen), onExit)
                     }
                 }

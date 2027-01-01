@@ -13,6 +13,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -32,6 +33,7 @@ import com.fearmikey.thunderclap.core.MarkerHint
 import com.fearmikey.thunderclap.core.MarkerHints
 import com.fearmikey.thunderclap.core.OverlayStyle
 import com.fearmikey.thunderclap.core.PowerFactor
+import com.fearmikey.thunderclap.core.PlaybackSpeed
 import com.fearmikey.thunderclap.core.Scorecard
 import com.fearmikey.thunderclap.core.ShotString
 import com.fearmikey.thunderclap.core.VideoAnalysis
@@ -220,6 +222,17 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
         }
     private var playerRetries = 0
 
+    private val _speed = MutableStateFlow(PlaybackSpeed.NORMAL)
+    /** Preview speed picked with the speed button; every clip starts at normal speed. */
+    val speed: StateFlow<PlaybackSpeed> = _speed.asStateFlow()
+
+    fun nextSpeed() = _speed.update { it.next() }
+
+    /** Sets what the preview plays at (the overlay screen has no speed button and always plays at 1x). */
+    fun applySpeed(s: PlaybackSpeed) {
+        player.playbackParameters = PlaybackParameters(s.factor, s.pitch)
+    }
+
     /** 1 ms peak envelope of the decoded audio (index 0 = [envelopeStartMs]). */
     var envelope: FloatArray? = null
         private set
@@ -284,6 +297,7 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
         loadJob?.cancel()
         audio = null; envelope = null; shotEnvelope = null; undo.clear(); playerRetries = 0; autoMarkers = null
         resumeAtMs = null
+        _speed.value = PlaybackSpeed.NORMAL
         val app = getApplication<Application>()
         // Keep read access to the clip across restarts, so the work on it can be continued later.
         runCatching { app.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -704,6 +718,7 @@ class VideoAnalysisViewModel(app: Application) : AndroidViewModel(app) {
         loadJob?.cancel()
         player.stop()
         player.clearMediaItems()
+        _speed.value = PlaybackSpeed.NORMAL
         audio = null; envelope = null; shotEnvelope = null; undo.clear(); autoMarkers = null
         _state.update {
             VideoUiState(style = it.style, score = Scorecard(powerFactor = it.score.powerFactor), preset = prefs.loadPreset(), exportSize = it.exportSize, trimToRun = it.trimToRun)

@@ -4,6 +4,9 @@ All notable changes to Thunderclap are documented here.
 
 ## [Unreleased]
 
+### Added
+- Slow motion while you check the shots on a video: the speed button next to the full screen button goes from 1× to 0.5× to 0.25×, in the small player and in full screen. Times, splits and markers stay exact, the sound slows down with the picture, and the exported video always plays at normal speed.
+
 ## [0.3.1] - 2026-12-31
 
 ### Fixed
